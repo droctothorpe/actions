@@ -1,0 +1,62 @@
+# Kubeflow GitHub Actions
+
+Shared GitHub Actions for Kubeflow subprojects.
+
+| Action                                                       | Purpose                                                                                  |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| [`pr-admission/gate`](pr-admission/README.md#gate)           | Closes pull requests from non-exempt authors unless they close an issue labeled `ready`. |
+| [`pr-admission/ready`](pr-admission/README.md#ready-command) | Labels an issue `ready` when an approver comments `/ready`.                              |
+
+## Using an action
+
+Reference an action by its directory and pin it to a full commit SHA, with the
+release tag in a comment so Dependabot can update it:
+
+```yaml
+- uses: droctothorpe/actions/pr-admission/gate@<commit-sha> # v0.1.0
+```
+
+Do not reference a branch or a mutable tag. These actions run with your
+workflow's token, often on `pull_request_target` or `issue_comment`.
+
+## Versioning
+
+All actions share one version. A release tag such as `v1.2.0` covers every
+action in the repository, so a release changes the pinned SHA for all of them
+even when only one action changed.
+
+Actions keep their inputs and outputs backward compatible. When an action
+needs an incompatible change, add a new action next to it (for example,
+`pr-admission/gate-v2`) rather than breaking existing callers.
+
+## Development
+
+Requires Node.js 24.
+
+```sh
+npm ci
+npm run all   # format check, typecheck, tests, build
+```
+
+Each action is a directory containing `action.yml` and a bundled
+`dist/index.js`. Its source lives in `src/<action>/index.ts`; shared code lives
+in `src/lib/`. `npm run build` bundles every `src/**/index.ts` outside
+`src/lib/` into the matching `<action>/dist/index.js`.
+
+Commit the rebuilt `dist/` with every source change. CI fails when the
+committed bundles do not match the source.
+
+All GitHub API calls go through the `GitHubApi` interface in
+`src/lib/github.ts`. Tests substitute the in-memory fake in
+`test/fake-github.ts`.
+
+### Adding an action
+
+1. Add `src/<action>/index.ts` and the logic it calls.
+2. Add `<action>/action.yml` with `runs.using: node24` and `main: dist/index.js`.
+3. Add tests under `test/`, document the action, and add it to the table above.
+4. Run `npm run all` and commit the generated `dist/`.
+
+## License
+
+[Apache License 2.0](LICENSE)

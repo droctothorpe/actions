@@ -1,0 +1,30 @@
+name: Ready command
+description: >-
+  Label an issue ready when an approver comments the ready command on its own
+  line, so the PR admission gate admits pull requests that close it.
+author: The Kubeflow Authors
+
+inputs:
+  github-token:
+    description: Token with issues write.
+    default: ${{ github.token }}
+  command:
+    description: Command that must appear alone on a line of the comment.
+    default: /ready
+  label:
+    description: Label applied to the issue.
+    default: ready
+  approvers-from:
+    description: >-
+      Who may run the command. owners accepts approvers from every OWNERS file
+      on the default branch, expanding OWNERS_ALIASES; repo-permission accepts
+      triage, write, maintain and admin on this repository.
+    default: owners
+
+outputs:
+  result:
+    description: ignored, denied or labeled.
+
+runs:
+  using: node24
+  main: dist/index.js

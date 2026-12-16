@@ -1,0 +1,33 @@
+# Runs this repository's own PR admission gate from the trusted base branch.
+name: PR Admission
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, labeled]
+
+permissions: {}
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      # pull_request_target checks out the base branch, never the pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: pr-admission/gate
+
+      - uses: ./pr-admission/gate
+        with:
+          # A repository variable lets end-to-end checks gate maintainers too.
+          exempt-authors-from: ${{ vars.PR_ADMISSION_EXEMPT_AUTHORS_FROM || 'repo-permission' }}
+          exempt-users: dependabot[bot]
+          closure-message: |
+            Pull requests must close an issue in this repository that a maintainer has labeled `ready`.
+
+            Ask a maintainer to comment `/ready` on the issue, add `Fixes #<issue>` on its own line in the description, and reopen this pull request.

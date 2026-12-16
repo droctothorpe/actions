@@ -1,0 +1,46 @@
+name: PR admission gate
+description: >-
+  Close pull requests from non-exempt authors unless they link an issue in this
+  repository that maintainers have labeled ready.
+author: The Kubeflow Authors
+
+inputs:
+  github-token:
+    description: Token with pull-requests write and issues read; add actions write for approve-pending-runs.
+    default: ${{ github.token }}
+  closure-message:
+    description: Comment posted on a pull request before it is closed. Link your contribution guide here.
+    required: true
+  label:
+    description: Label a linked issue must carry for its pull requests to be admitted.
+    default: ready
+  exempt-authors-from:
+    description: >-
+      Who skips the gate. kubeflow-acl exempts admins and members listed in
+      kubeflow/internal-acls; repo-permission exempts authors with write,
+      maintain or admin on this repository; none exempts nobody.
+    default: kubeflow-acl
+  exempt-users:
+    description: Extra exempt logins, newline- or comma-separated (for example, bots).
+    default: ''
+  admit-labels:
+    description: Labels added to an admitted pull request (for example, ok-to-test).
+    default: ''
+  remove-labels:
+    description: Labels removed from an admitted pull request (for example, needs-ok-to-test).
+    default: ''
+  approve-pending-runs:
+    description: >-
+      Approve this pull request's workflow runs that are waiting for approval
+      after admission. Requires actions write.
+    default: 'false'
+
+outputs:
+  result:
+    description: exempt, admitted or closed.
+  issue:
+    description: The admitting issue number, when one was found.
+
+runs:
+  using: node24
+  main: dist/index.js

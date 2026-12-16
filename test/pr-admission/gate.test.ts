@@ -1,0 +1,203 @@
+// Copyright 2026 The Kubeflow Authors
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, expect, it } from 'vitest';
+import type { PullRequestHead, WorkflowRun } from '../../src/lib/github.js';
+import { runGate, type GateConfig } from '../../src/pr-admission/gate/gate.js';
+import { fakeGitHub, recordingLogger, type FakeState } from '../fake-github.js';
+
+const ACL_FILE = 'kubeflow/internal-acls:github-orgs/kubeflow/org.yaml';
+const ACL = 'orgs:\n  kubeflow:\n    admins: [admin]\n    members: [member]\n';
+const HEAD = { number: 5, headSha: 'abc', headRepoId: 11, headRef: 'feature', headOwner: 'fork' };
+const NO_WAIT = { attempts: 2, intervalMs: 0, sleep: async () => {} };
+
+function config(overrides: Partial<GateConfig> = {}): GateConfig {
+  return {
+    repository: 'kubeflow/pipelines',
+    defaultBranch: 'master',
+    pr: { ...HEAD, author: 'contributor' },
+    label: 'ready',
+    closureMessage: 'Please link a ready issue.',
+    exemptUsers: [],
+    exemptAuthorsFrom: 'kubeflow-acl',
+    admitLabels: [],
+    removeLabels: [],
+    approvePendingRuns: false,
+    ...overrides,
+  };
+}
+
+const linkedTo = (number: number): Partial<FakeState> => ({
+  links: {
+    baseRefName: 'master',
+    body: '',
+    closingIssues: [{ owner: 'kubeflow', repo: 'pipelines', number }],
+  },
+});
+
+async function gate(overrides: Partial<GateConfig> = {}, state: Partial<FakeState> = {}) {
+  const github = fakeGitHub({ files: { [ACL_FILE]: ACL }, ...state });
+  const { log, lines } = recordingLogger();
+  const result = await runGate(github.api, config(overrides), log, NO_WAIT);
+  return { result, calls: github.calls, lines };
+}
+
+const CLOSED = [
+  ['comment', 5, 'Please link a ready issue.'],
+  ['closePullRequest', 5],
+];
+
+describe('exemptions', () => {
+  it('exempts Kubeflow ACL members without checking issues', async () => {
+    const { result, calls } = await gate({ pr: { ...HEAD, author: 'Member' } });
+    expect(result).toEqual({ status: 'exempt' });
+    expect(calls).toEqual([]);
+  });
+
+  it('exempts listed users such as bots', async () => {
+    const { result } = await gate({
+      pr: { ...HEAD, author: 'dependabot[bot]' },
+      exemptUsers: ['dependabot[bot]'],
+    });
+    expect(result.status).toBe('exempt');
+  });
+
+  it('exempts writers when using repository permissions', async () => {
+    const roles = { writer: 'write', triager: 'triage' };
+    expect(
+      (
+        await gate(
+          { exemptAuthorsFrom: 'repo-permission', pr: { ...HEAD, author: 'writer' } },
+          { roles },
+        )
+      ).result.status,
+    ).toBe('exempt');
+    expect(
+      (
+        await gate(
+          { exemptAuthorsFrom: 'repo-permission', pr: { ...HEAD, author: 'triager' } },
+          { roles },
+        )
+      ).result.status,
+    ).toBe('closed');
+  });
+
+  it('gates everyone when exemptions are off', async () => {
+    const { result } = await gate({ exemptAuthorsFrom: 'none', pr: { ...HEAD, author: 'member' } });
+    expect(result.status).toBe('closed');
+  });
+
+  it('fails without closing when the membership lookup fails', async () => {
+    const github = fakeGitHub();
+    await expect(runGate(github.api, config(), recordingLogger().log, NO_WAIT)).rejects.toThrow();
+    expect(github.calls).toEqual([]);
+  });
+});
+
+describe('admission', () => {
+  it('closes a pull request without a linked issue', async () => {
+    const { result, calls } = await gate();
+    expect(result).toMatchObject({ status: 'closed', reason: expect.stringMatching(/No issue/) });
+    expect(calls).toEqual(CLOSED);
+  });
+
+  it('closes a pull request whose issue lacks the label', async () => {
+    const { result, calls } = await gate(
+      {},
+      { ...linkedTo(9), issues: { 9: { labels: ['bug'], isPullRequest: false } } },
+    );
+    expect(result).toMatchObject({ status: 'closed', issue: 9 });
+    expect(calls).toEqual(CLOSED);
+  });
+
+  it('closes a pull request that references a labeled pull request instead of an issue', async () => {
+    const state = {
+      links: { baseRefName: 'release-1', body: 'Fixes #9', closingIssues: [] },
+      issues: { 9: { labels: ['ready'], isPullRequest: true } },
+    };
+    expect((await gate({}, state)).result.status).toBe('closed');
+  });
+
+  it('admits a pull request linked to a ready issue and adjusts labels', async () => {
+    const { result, calls } = await gate(
+      { admitLabels: ['ok-to-test'], removeLabels: ['needs-ok-to-test'] },
+      { ...linkedTo(9), issues: { 9: { labels: ['ready'], isPullRequest: false } } },
+    );
+    expect(result).toEqual({ status: 'admitted', issue: 9 });
+    expect(calls).toEqual([
+      ['addLabels', 5, ['ok-to-test']],
+      ['removeLabel', 5, 'needs-ok-to-test'],
+    ]);
+  });
+});
+
+describe('approving pending runs', () => {
+  const pull: PullRequestHead = {
+    number: 5,
+    state: 'open',
+    headSha: 'abc',
+    headRepoId: 11,
+    headRef: 'feature',
+    labels: ['ok-to-test'],
+  };
+  const run = (id: number, overrides: Partial<WorkflowRun> = {}): WorkflowRun => ({
+    id,
+    name: `run ${id}`,
+    event: 'pull_request',
+    headSha: 'abc',
+    headRepoId: 11,
+    headBranch: 'feature',
+    pullRequestNumbers: [],
+    ...overrides,
+  });
+  const admitted = {
+    ...linkedTo(9),
+    issues: { 9: { labels: ['ready'], isPullRequest: false } },
+    pull,
+    headPulls: [pull],
+  };
+  const approving = { approvePendingRuns: true, admitLabels: ['ok-to-test'] };
+
+  it('approves runs for this head only, once each', async () => {
+    const { result, calls } = await gate(approving, {
+      ...admitted,
+      runBatches: [
+        [run(1), run(2, { headSha: 'other' }), run(3, { pullRequestNumbers: [6] })],
+        [run(1), run(4, { pullRequestNumbers: [5] })],
+        [],
+      ],
+    });
+    expect(result.status).toBe('admitted');
+    expect(calls.filter(([method]) => method === 'approveRun')).toEqual([
+      ['approveRun', 1],
+      ['approveRun', 4],
+    ]);
+  });
+
+  it('skips approval when the head moved', async () => {
+    const { result, calls } = await gate(approving, {
+      ...admitted,
+      pull: { ...pull, headSha: 'newer' },
+      runBatches: [[run(1)]],
+    });
+    expect(result.status).toBe('admitted');
+    expect(calls.some(([method]) => method === 'approveRun')).toBe(false);
+  });
+
+  it('refuses to approve when the head is shared by several pull requests', async () => {
+    const { result } = await gate(approving, {
+      ...admitted,
+      headPulls: [pull, { ...pull, number: 8 }],
+      runBatches: [[run(1)]],
+    });
+    expect(result).toMatchObject({ status: 'approval-failed' });
+  });
+
+  it('fails when runs are still waiting after polling', async () => {
+    const { result } = await gate(approving, { ...admitted, runBatches: [[run(1)]] });
+    expect(result).toMatchObject({
+      status: 'approval-failed',
+      reason: expect.stringMatching(/1$/),
+    });
+  });
+});

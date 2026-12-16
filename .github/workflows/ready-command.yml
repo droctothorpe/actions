@@ -1,0 +1,27 @@
+# Runs this repository's own /ready command from the default branch.
+name: Ready Command
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  ready:
+    if: ${{ !github.event.issue.pull_request && contains(github.event.comment.body, '/ready') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: ready-command-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: pr-admission/ready
+
+      - uses: ./pr-admission/ready
