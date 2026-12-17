@@ -25,6 +25,9 @@ linked-issue requirement entirely:
     [Outside the Kubeflow organization](pr-admission/README.md#outside-the-kubeflow-organization).
   - `none`: nobody except `exempt-users`.
 
+Logins in the `gated-users` input are never exempt, even if they match either
+rule above. Use it to test the gate as a maintainer.
+
 The ready command decides who may run `/ready` from the same sources:
 `kubeflow-acl` (default) or `repo-permission`. See
 [Ready command](pr-admission/README.md#ready-command) for details.

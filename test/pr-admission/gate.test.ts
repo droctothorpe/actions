@@ -20,6 +20,7 @@ function config(overrides: Partial<GateConfig> = {}): GateConfig {
     label: 'ready',
     closureMessage: 'Please link a ready issue.',
     exemptUsers: [],
+    gatedUsers: [],
     exemptAuthorsFrom: 'kubeflow-acl',
     admitLabels: [],
     removeLabels: [],
@@ -102,6 +103,30 @@ describe('exemptions', () => {
         )
       ).result.status,
     ).toBe('closed');
+  });
+
+  it.each([
+    ['a Kubeflow ACL member', { pr: { ...HEAD, author: 'Member' } }],
+    [
+      'a repository writer',
+      { exemptAuthorsFrom: 'repo-permission' as const, pr: { ...HEAD, author: 'writer' } },
+    ],
+    ['an exempt user', { exemptUsers: ['member'], pr: { ...HEAD, author: 'member' } }],
+  ])('gates %s listed in gated-users, ignoring case', async (_case, overrides) => {
+    const { result, calls } = await gate(
+      { ...overrides, gatedUsers: ['MEMBER', 'Writer'] },
+      { roles: { writer: 'write' } },
+    );
+    expect(result.status).toBe('closed');
+    expect(calls).toEqual(CLOSED);
+  });
+
+  it('admits a gated user who links a ready issue', async () => {
+    const { result } = await gate(
+      { gatedUsers: ['member'], pr: { ...HEAD, author: 'member' } },
+      { ...linkedTo(9), issues: { 9: { labels: ['ready'], isPullRequest: false } } },
+    );
+    expect(result).toEqual({ status: 'admitted', issue: 9 });
   });
 
   it('gates everyone when exemptions are off', async () => {

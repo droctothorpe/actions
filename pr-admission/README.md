@@ -127,6 +127,7 @@ jobs:
 | `label`                | `ready`        | Label the linked issue must have.                                                                                 |
 | `exempt-authors-from`  | `kubeflow-acl` | Where exempt authors come from: `kubeflow-acl`, `repo-permission` or `none`. See [Who is exempt](#who-is-exempt). |
 | `exempt-users`         |                | Extra exempt logins, such as bots. Newline- or comma-separated.                                                   |
+| `gated-users`          |                | Logins that are never exempt. Newline- or comma-separated. See [Who is exempt](#who-is-exempt).                   |
 | `admit-labels`         |                | Labels added to admitted pull requests, such as `ok-to-test`.                                                     |
 | `remove-labels`        |                | Labels removed from admitted pull requests, such as `needs-ok-to-test`.                                           |
 | `approve-pending-runs` | `false`        | Approve this pull request's workflow runs that wait for approval. Requires `actions: write`.                      |
@@ -164,6 +165,12 @@ immediately. The ACL location is fixed in the action. The job needs
 `exempt-authors-from: repo-permission`.** With the default, they would exempt
 Kubeflow organization members and nobody else. See
 [Outside the Kubeflow organization](#outside-the-kubeflow-organization).
+
+**`gated-users` overrides both.** An author listed there must link a ready
+issue even if they are in `exempt-users` or pass the `exempt-authors-from`
+check. Logins match exactly, ignoring case. Use it to try the gate as a
+maintainer: add your own login, open a pull request, and check that it is
+closed until it links a ready issue.
 
 Exempt pull requests skip the rest of the gate: no `admit-labels` are added and
 no pending runs are approved.

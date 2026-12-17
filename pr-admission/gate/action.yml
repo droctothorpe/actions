@@ -26,6 +26,12 @@ inputs:
   exempt-users:
     description: Extra exempt logins, newline- or comma-separated (for example, bots).
     default: ''
+  gated-users:
+    description: >-
+      Logins that must always link a ready issue, newline- or comma-separated.
+      Overrides exempt-users and exempt-authors-from, for example to test the
+      gate as a maintainer.
+    default: ''
   admit-labels:
     description: Labels added to an admitted pull request (for example, ok-to-test).
     default: ''

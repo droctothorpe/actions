@@ -32,6 +32,7 @@ async function main(): Promise<void> {
       label: core.getInput('label', { required: true }),
       closureMessage: core.getInput('closure-message', { required: true }),
       exemptUsers: listInput('exempt-users'),
+      gatedUsers: listInput('gated-users'),
       exemptAuthorsFrom: choiceInput('exempt-authors-from', EXEMPT_SOURCES),
       admitLabels: listInput('admit-labels'),
       removeLabels: listInput('remove-labels'),

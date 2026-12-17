@@ -40,6 +40,8 @@ export interface GateConfig {
   label: string;
   closureMessage: string;
   exemptUsers: string[];
+  /** Logins that are never exempt, overriding every exemption. */
+  gatedUsers: string[];
   exemptAuthorsFrom: ExemptSource;
   admitLabels: string[];
   removeLabels: string[];
@@ -53,9 +55,17 @@ export type GateResult =
   | { status: 'closed'; issue?: number; reason: string }
   | { status: 'approval-failed'; issue: number; reason: string };
 
-async function isExempt(api: GitHubApi, config: GateConfig): Promise<boolean> {
+function listed(users: string[], login: string): boolean {
+  return users.some((user) => user.toLowerCase() === login);
+}
+
+async function isExempt(api: GitHubApi, config: GateConfig, log: Logger): Promise<boolean> {
   const author = config.pr.author.toLowerCase();
-  if (config.exemptUsers.some((user) => user.toLowerCase() === author)) return true;
+  if (listed(config.gatedUsers, author)) {
+    log.info(`${config.pr.author} is in gated-users, so the gate applies.`);
+    return false;
+  }
+  if (listed(config.exemptUsers, author)) return true;
   switch (config.exemptAuthorsFrom) {
     case 'kubeflow-acl':
       return isKubeflowMember(api, author);
@@ -123,7 +133,7 @@ export async function runGate(
     log.info(`Skipping the '${config.eventAction}' event.`);
     return { status: 'skipped' };
   }
-  if (await isExempt(api, config)) {
+  if (await isExempt(api, config, log)) {
     log.info(`${config.pr.author} is exempt from issue admission.`);
     return { status: 'exempt' };
   }
