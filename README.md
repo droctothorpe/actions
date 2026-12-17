@@ -19,6 +19,10 @@ release tag in a comment so Dependabot can update it:
 Do not reference a branch or a mutable tag. These actions run with your
 workflow's token, often on `pull_request_target` or `issue_comment`.
 
+Some actions need a repository or organization setting before they can run.
+For example, `pr-admission/gate` needs an Actions policy that allows
+`pull_request_target`. Each action's README lists its prerequisites.
+
 ## Versioning
 
 All actions share one version. A release tag such as `v1.2.0` covers every

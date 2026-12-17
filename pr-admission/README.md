@@ -8,6 +8,83 @@ maintainers have agreed to:
 2. The **gate** closes pull requests from non-exempt authors unless they close
    an issue in the same repository that has the `ready` label.
 
+## Prerequisite: allow `pull_request_target` for the gate
+
+The gate runs on `pull_request_target`, which gives it a token that can comment
+on, label and close pull requests from forks. GitHub
+[blocks `pull_request_target` in public repositories by default](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
+because workflows that check out and run pull request code with that token have
+caused supply-chain compromises. The gate never checks out or runs pull request
+code, so it is safe to allow.
+
+Without an exception, every gate run ends in a startup failure with this error:
+
+> GitHub restricts `pull_request_target` on public repositories by default. To
+> allow the event trigger, configure an Actions policy.
+
+The ready command runs on `issue_comment`, which this default does not block.
+
+### Create the policy
+
+Create an Actions policy with these settings:
+
+| Setting     | Value                                                    |
+| ----------- | -------------------------------------------------------- |
+| Target      | Actions                                                  |
+| Condition   | Workflow path is `.github/workflows/pr-admission.yml`    |
+| Rule        | Restrict workflow events, allowing `pull_request_target` |
+| Enforcement | Active                                                   |
+
+Scope the policy to the gate's workflow file. A policy that allows
+`pull_request_target` for every workflow also allows it for workflows added
+later, including unsafe ones.
+
+You can create the policy for one repository or for the whole organization:
+
+- **One repository.** A repository admin opens the repository's **Settings →
+  Actions → Policies** and creates the policy there. Each repository that uses
+  the gate needs its own policy.
+- **The whole organization.** An organization owner opens the organization's
+  **Settings → Actions → Policies** and creates the policy there. It covers
+  every repository whose gate workflow is at
+  `.github/workflows/pr-admission.yml`, so those repositories need no policy of
+  their own. Use that exact path in every repository.
+
+To create the policy with the
+[REST API](https://docs.github.com/en/rest/actions/policies), post the policy to
+`repos/<owner>/<repo>/actions/policies` for one repository or
+`orgs/<org>/actions/policies` for the organization:
+
+```sh
+gh api --method POST \
+  -H 'X-GitHub-Api-Version: 2026-03-10' \
+  repos/<owner>/<repo>/actions/policies \
+  --input - <<'EOF'
+{
+  "name": "Allow pull_request_target for PR admission",
+  "target": "actions",
+  "enforcement": "active",
+  "conditions": {
+    "workflow_path": { "include": [".github/workflows/pr-admission.yml"], "exclude": [] }
+  },
+  "rules": [
+    { "type": "restrict_action_events", "parameters": { "allowed_events": ["pull_request_target"] } }
+  ]
+}
+EOF
+```
+
+Keep these points in mind:
+
+- If a policy already restricts events for the gate's workflow, add
+  `pull_request_target` to its allowed events rather than creating a second
+  policy.
+- Renaming the workflow file breaks the gate until the policy's path is
+  updated.
+- The policy checks the workflow's path, not its contents. Require maintainer
+  review (for example, through `OWNERS` or `CODEOWNERS`) for changes to the
+  gate workflow so nobody adds a step that runs pull request code.
+
 ## Gate
 
 ```yaml
