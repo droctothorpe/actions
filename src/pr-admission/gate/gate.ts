@@ -17,10 +17,19 @@ export type ExemptSource = (typeof EXEMPT_SOURCES)[number];
 
 const EXEMPT_ROLES = new Set(['admin', 'maintain', 'write']);
 
+/**
+ * Pull request event actions the gate acts on. Other actions, such as
+ * `synchronize`, are skipped so that pushes to pull requests opened before
+ * the gate was installed never close them.
+ */
+export const GATED_ACTIONS: readonly string[] = ['opened', 'reopened', 'labeled'];
+
 export interface GateConfig {
   /** `owner/repo` the pull request targets. */
   repository: string;
   defaultBranch: string;
+  /** The pull_request_target event's action, such as `opened`. */
+  eventAction: string;
   pr: AdmittedHead & { author: string };
   label: string;
   closureMessage: string;
@@ -32,6 +41,7 @@ export interface GateConfig {
 }
 
 export type GateResult =
+  | { status: 'skipped' }
   | { status: 'exempt' }
   | { status: 'admitted'; issue: number }
   | { status: 'closed'; issue?: number; reason: string }
@@ -68,6 +78,12 @@ export async function runGate(
   log: Logger,
   timing: ApprovalTiming = DEFAULT_TIMING,
 ): Promise<GateResult> {
+  if (!GATED_ACTIONS.includes(config.eventAction)) {
+    log.info(
+      `Skipping the '${config.eventAction}' event; the gate runs on ${GATED_ACTIONS.join(', ')}.`,
+    );
+    return { status: 'skipped' };
+  }
   if (await isExempt(api, config)) {
     log.info(`${config.pr.author} is exempt from issue admission.`);
     return { status: 'exempt' };

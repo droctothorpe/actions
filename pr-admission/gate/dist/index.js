@@ -32297,6 +32297,7 @@ function admissionIssue(pr, repository, defaultBranch) {
 // src/pr-admission/gate/gate.ts
 var EXEMPT_SOURCES = ["kubeflow-acl", "repo-permission", "none"];
 var EXEMPT_ROLES = /* @__PURE__ */ new Set(["admin", "maintain", "write"]);
+var GATED_ACTIONS = ["opened", "reopened", "labeled"];
 async function isExempt(api, config) {
   const author = config.pr.author.toLowerCase();
   if (config.exemptUsers.some((user) => user.toLowerCase() === author)) return true;
@@ -32315,6 +32316,12 @@ async function close(api, config, reason, issue2) {
   return { status: "closed", issue: issue2, reason };
 }
 async function runGate(api, config, log, timing = DEFAULT_TIMING) {
+  if (!GATED_ACTIONS.includes(config.eventAction)) {
+    log.info(
+      `Skipping the '${config.eventAction}' event; the gate runs on ${GATED_ACTIONS.join(", ")}.`
+    );
+    return { status: "skipped" };
+  }
   if (await isExempt(api, config)) {
     log.info(`${config.pr.author} is exempt from issue admission.`);
     return { status: "exempt" };
@@ -32361,6 +32368,7 @@ async function main() {
     {
       repository: `${owner}/${repo}`,
       defaultBranch: context2.payload.repository.default_branch,
+      eventAction: context2.payload.action ?? "",
       pr: {
         number: pr.number,
         author: pr.user.login,

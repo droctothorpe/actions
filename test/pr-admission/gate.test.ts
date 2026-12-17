@@ -15,6 +15,7 @@ function config(overrides: Partial<GateConfig> = {}): GateConfig {
   return {
     repository: 'kubeflow/pipelines',
     defaultBranch: 'master',
+    eventAction: 'opened',
     pr: { ...HEAD, author: 'contributor' },
     label: 'ready',
     closureMessage: 'Please link a ready issue.',
@@ -46,6 +47,27 @@ const CLOSED = [
   ['comment', 5, 'Please link a ready issue.'],
   ['closePullRequest', 5],
 ];
+
+describe('events', () => {
+  it.each(['synchronize', 'edited', 'ready_for_review', ''])(
+    'skips %j events without any API call, so existing pull requests stay open',
+    async (eventAction) => {
+      const github = fakeGitHub();
+      const result = await runGate(
+        github.api,
+        config({ eventAction }),
+        recordingLogger().log,
+        NO_WAIT,
+      );
+      expect(result).toEqual({ status: 'skipped' });
+      expect(github.calls).toEqual([]);
+    },
+  );
+
+  it.each(['opened', 'reopened', 'labeled'])('gates %j events', async (eventAction) => {
+    expect((await gate({ eventAction })).result.status).toBe('closed');
+  });
+});
 
 describe('exemptions', () => {
   it('exempts Kubeflow ACL members without checking issues', async () => {

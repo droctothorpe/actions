@@ -93,7 +93,7 @@ name: PR Admission
 
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize, labeled]
+    types: [opened, reopened, labeled]
 
 permissions: {}
 
@@ -102,6 +102,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read # Read kubeflow/internal-acls for exempt-authors-from: kubeflow-acl.
       issues: read
       pull-requests: write
     steps:
@@ -115,26 +116,63 @@ jobs:
 
 ### Inputs
 
-| Input                  | Default        | Description                                                                                                                                                                                                                 |
-| ---------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `closure-message`      | required       | Comment posted before closing a pull request. Link your contribution guide.                                                                                                                                                 |
-| `label`                | `ready`        | Label the linked issue must have.                                                                                                                                                                                           |
-| `exempt-authors-from`  | `kubeflow-acl` | `kubeflow-acl` exempts admins and members in [kubeflow/internal-acls](https://github.com/kubeflow/internal-acls). `repo-permission` exempts authors with write, maintain or admin on the repository. `none` exempts nobody. |
-| `exempt-users`         |                | Extra exempt logins, such as bots. Newline- or comma-separated.                                                                                                                                                             |
-| `admit-labels`         |                | Labels added to admitted pull requests, such as `ok-to-test`.                                                                                                                                                               |
-| `remove-labels`        |                | Labels removed from admitted pull requests, such as `needs-ok-to-test`.                                                                                                                                                     |
-| `approve-pending-runs` | `false`        | Approve this pull request's workflow runs that wait for approval. Requires `actions: write`.                                                                                                                                |
-| `github-token`         | `github.token` | Token used for API calls.                                                                                                                                                                                                   |
+| Input                  | Default        | Description                                                                                                       |
+| ---------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `closure-message`      | required       | Comment posted before closing a pull request. Link your contribution guide.                                       |
+| `label`                | `ready`        | Label the linked issue must have.                                                                                 |
+| `exempt-authors-from`  | `kubeflow-acl` | Where exempt authors come from: `kubeflow-acl`, `repo-permission` or `none`. See [Who is exempt](#who-is-exempt). |
+| `exempt-users`         |                | Extra exempt logins, such as bots. Newline- or comma-separated.                                                   |
+| `admit-labels`         |                | Labels added to admitted pull requests, such as `ok-to-test`.                                                     |
+| `remove-labels`        |                | Labels removed from admitted pull requests, such as `needs-ok-to-test`.                                           |
+| `approve-pending-runs` | `false`        | Approve this pull request's workflow runs that wait for approval. Requires `actions: write`.                      |
+| `github-token`         | `github.token` | Token used for API calls.                                                                                         |
 
 ### Outputs
 
 | Output   | Description                                     |
 | -------- | ----------------------------------------------- |
-| `result` | `exempt`, `admitted` or `closed`.               |
+| `result` | `skipped`, `exempt`, `admitted` or `closed`.    |
 | `issue`  | The admitting issue number, when one was found. |
+
+### Who is exempt
+
+The gate checks the pull request's author, not the user whose action triggered
+the event. A maintainer who pushes to or labels someone else's pull request
+does not exempt it. An author is exempt if either of these holds:
+
+- **The author is in `exempt-users`.** Logins match exactly, ignoring case. Use
+  this for bots such as `dependabot[bot]`.
+- **The author passes the `exempt-authors-from` check:**
+
+  | Value                    | Exempt authors                                                                                                                                                                                          |
+  | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `kubeflow-acl` (default) | Admins and members listed in [`github-orgs/kubeflow/org.yaml`](https://github.com/kubeflow/internal-acls/blob/master/github-orgs/kubeflow/org.yaml) on the `master` branch of `kubeflow/internal-acls`. |
+  | `repo-permission`        | Authors with the write, maintain or admin role on the repository. Triage and read do not count.                                                                                                         |
+  | `none`                   | Nobody except `exempt-users`.                                                                                                                                                                           |
+
+Kubeflow repositories need no configuration: the default reads the Kubeflow
+organization's ACL through the API on every run, so membership changes apply
+immediately. The ACL location is fixed in the action. The job needs
+`contents: read` to read it.
+
+**Repositories outside the Kubeflow organization should set
+`exempt-authors-from: repo-permission`.** With the default, they would exempt
+Kubeflow organization members and nobody else.
+
+`OWNERS` files are not consulted. An `OWNERS` approver who fails the
+`exempt-authors-from` check is gated like any other author, though they can
+label their own issue with the ready command.
+
+Exempt pull requests skip the rest of the gate: no `admit-labels` are added and
+no pending runs are approved.
 
 ### Behavior
 
+- **Events.** The gate acts only on `opened`, `reopened` and `labeled` events
+  and skips every other action, such as `synchronize`, even when the workflow
+  subscribes to it. Installing the gate therefore does not close pull requests
+  that are already open, and pushes to them do not either. An existing pull
+  request is gated the next time it is reopened or someone adds a label to it.
 - **Linked issue.** The gate uses the issues GitHub links through closing
   keywords, such as `Fixes #123`, and accepts only issues in the same
   repository. GitHub links closing keywords only for pull requests that target

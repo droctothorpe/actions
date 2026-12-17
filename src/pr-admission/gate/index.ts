@@ -21,6 +21,7 @@ async function main(): Promise<void> {
     {
       repository: `${owner}/${repo}`,
       defaultBranch: context.payload.repository!.default_branch as string,
+      eventAction: context.payload.action ?? '',
       pr: {
         number: pr.number,
         author: pr.user.login,
