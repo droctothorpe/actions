@@ -158,7 +158,8 @@ immediately. The ACL location is fixed in the action. The job needs
 
 **Repositories outside the Kubeflow organization should set
 `exempt-authors-from: repo-permission`.** With the default, they would exempt
-Kubeflow organization members and nobody else.
+Kubeflow organization members and nobody else. See
+[Outside the Kubeflow organization](#outside-the-kubeflow-organization).
 
 `OWNERS` files are not consulted. An `OWNERS` approver who fails the
 `exempt-authors-from` check is gated like any other author, though they can
@@ -254,6 +255,90 @@ jobs:
 - `OWNERS` files are read through the API at the commit the workflow runs on,
   which for `issue_comment` is the default branch. Malformed `OWNERS` files fail
   the workflow instead of denying the commenter.
+
+## Outside the Kubeflow organization
+
+The defaults assume a Kubeflow repository: the gate exempts members listed in
+`kubeflow/internal-acls`, and the ready command accepts approvers from `OWNERS`
+files. In any other repository, base both on the people who maintain it,
+using their role on the repository:
+
+| Action               | Setting                                | Who counts                                            |
+| -------------------- | -------------------------------------- | ----------------------------------------------------- |
+| `pr-admission/gate`  | `exempt-authors-from: repo-permission` | Write, maintain and admin. They skip the gate.        |
+| `pr-admission/ready` | `approvers-from: repo-permission`      | Triage, write, maintain and admin. They may `/ready`. |
+
+The ready command also accepts triage because triagers can already label issues
+in GitHub. The gate does not exempt them because they cannot push to the
+repository.
+
+Roles are read from GitHub on every run, so changes in **Settings →
+Collaborators and teams** apply immediately. A role can come from a direct
+invitation, a team, or the organization's base permission. If your
+organization's base permission is write, every organization member is exempt
+from the gate.
+
+If your repository already uses Prow-style `OWNERS` files, you can keep the
+default `approvers-from: owners` for the ready command.
+
+The gate still needs the
+[`pull_request_target` policy](#prerequisite-allow-pull_request_target-for-the-gate).
+
+```yaml
+# .github/workflows/pr-admission.yml
+name: PR Admission
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions: {}
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+      pull-requests: write
+    steps:
+      - uses: droctothorpe/actions/pr-admission/gate@<commit-sha>
+        with:
+          exempt-authors-from: repo-permission
+          exempt-users: dependabot[bot]
+          closure-message: |
+            Pull requests from external contributors must close an issue in this
+            repository that a maintainer has labeled `ready`. See CONTRIBUTING.md.
+```
+
+```yaml
+# .github/workflows/ready-command.yml
+name: Ready Command
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  ready:
+    if: ${{ !github.event.issue.pull_request && contains(github.event.comment.body, '/ready') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: ready-command-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      issues: write
+    steps:
+      - uses: droctothorpe/actions/pr-admission/ready@<commit-sha>
+        with:
+          approvers-from: repo-permission
+```
+
+Neither job needs `contents: read` here: that permission is only for reading
+`kubeflow/internal-acls` and `OWNERS` files.
 
 ## Security
 

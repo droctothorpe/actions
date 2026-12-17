@@ -19,7 +19,8 @@ linked-issue requirement entirely:
     [`kubeflow/internal-acls`](https://github.com/kubeflow/internal-acls/blob/master/github-orgs/kubeflow/org.yaml)
     on every run. Kubeflow repositories need no configuration.
   - `repo-permission`: authors with the write, maintain or admin role on the
-    repository. Use this outside the Kubeflow organization.
+    repository. Use this outside the Kubeflow organization; see
+    [Outside the Kubeflow organization](pr-admission/README.md#outside-the-kubeflow-organization).
   - `none`: nobody except `exempt-users`.
 
 `OWNERS` files do not exempt authors from the gate. They decide who may run
