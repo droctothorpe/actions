@@ -102,7 +102,8 @@ export async function approvePendingRuns(
       try {
         await api.approveRun(run.id);
         approved.add(run.id);
-        log.info(`Approved workflow run ${run.id} (${run.name}).`);
+        // Run names come from the fork's workflow, so only the ID is logged.
+        log.info(`Approved workflow run ${run.id}.`);
       } catch (error) {
         // Another approver may have released the same run.
         log.warning(`Could not approve run ${run.id}: ${(error as Error).message}`);

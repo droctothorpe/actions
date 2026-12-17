@@ -189,7 +189,6 @@ describe('approving pending runs', () => {
   };
   const run = (id: number, overrides: Partial<WorkflowRun> = {}): WorkflowRun => ({
     id,
-    name: `run ${id}`,
     event: 'pull_request',
     headSha: 'abc',
     headRepoId: 11,

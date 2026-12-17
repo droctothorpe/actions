@@ -36,7 +36,6 @@ export interface PullRequestHead {
 
 export interface WorkflowRun {
   id: number;
-  name: string;
   event: string;
   headSha: string;
   headRepoId: number | undefined;
@@ -250,7 +249,6 @@ export function createGitHubApi(token: string, owner: string, repo: string): Git
       });
       return runs.map((run) => ({
         id: run.id,
-        name: run.name ?? String(run.id),
         event: run.event,
         headSha: run.head_sha,
         headRepoId: run.head_repository?.id,
