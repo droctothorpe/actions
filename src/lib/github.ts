@@ -46,7 +46,8 @@ export interface WorkflowRun {
 
 export interface GitHubApi {
   pullRequestLinks(number: number): Promise<PullRequestLinks>;
-  issue(number: number): Promise<Issue>;
+  /** The issue, or undefined when it does not exist or was deleted. */
+  issue(number: number): Promise<Issue | undefined>;
   addLabels(number: number, labels: string[]): Promise<void>;
   /** Removes a label, ignoring labels that are already absent. */
   removeLabel(number: number, label: string): Promise<void>;
@@ -98,6 +99,10 @@ function isNotFound(error: unknown): boolean {
   return (error as { status?: number } | null)?.status === 404;
 }
 
+function isGone(error: unknown): boolean {
+  return isNotFound(error) || (error as { status?: number } | null)?.status === 410;
+}
+
 function labelNames(labels: (string | { name?: string })[]): string[] {
   return labels.map((label) => (typeof label === 'string' ? label : (label.name ?? '')));
 }
@@ -140,8 +145,13 @@ export function createGitHubApi(token: string, owner: string, repo: string): Git
     },
 
     async issue(number) {
-      const { data } = await octokit.rest.issues.get({ ...base, issue_number: number });
-      return { labels: labelNames(data.labels), isPullRequest: Boolean(data.pull_request) };
+      try {
+        const { data } = await octokit.rest.issues.get({ ...base, issue_number: number });
+        return { labels: labelNames(data.labels), isPullRequest: Boolean(data.pull_request) };
+      } catch (error) {
+        if (isGone(error)) return undefined;
+        throw error;
+      }
     },
 
     async addLabels(number, labels) {

@@ -59,11 +59,7 @@ export function fakeGitHub(state: Partial<FakeState> = {}) {
 
   const handlers: GitHubApi = {
     pullRequestLinks: async () => s.links,
-    issue: async (number) => {
-      const issue = s.issues[number];
-      if (!issue) throw Object.assign(new Error('Not Found'), { status: 404 });
-      return issue;
-    },
+    issue: async (number) => s.issues[number],
     addLabels: async () => {},
     removeLabel: async () => {},
     comment: async () => {},

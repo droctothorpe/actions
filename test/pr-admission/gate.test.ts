@@ -132,6 +132,13 @@ describe('admission', () => {
     expect(calls).toEqual(CLOSED);
   });
 
+  it('closes a pull request whose closing reference names a missing issue', async () => {
+    const state = { links: { baseRefName: 'release-1', body: 'Fixes #99999', closingIssues: [] } };
+    const { result, calls } = await gate({}, state);
+    expect(result).toMatchObject({ status: 'closed', issue: 99999 });
+    expect(calls).toEqual(CLOSED);
+  });
+
   it('closes a pull request that references a labeled pull request instead of an issue', async () => {
     const state = {
       links: { baseRefName: 'release-1', body: 'Fixes #9', closingIssues: [] },

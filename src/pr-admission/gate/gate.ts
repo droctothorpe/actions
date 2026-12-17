@@ -80,7 +80,7 @@ async function findAdmission(api: GitHubApi, config: GateConfig): Promise<Admiss
     };
   }
   const details = await api.issue(issue);
-  if (details.isPullRequest || !details.labels.includes(config.label)) {
+  if (!details || details.isPullRequest || !details.labels.includes(config.label)) {
     return { issue, reason: `#${issue} is not an issue labeled '${config.label}'.` };
   }
   return { issue };

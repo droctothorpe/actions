@@ -32014,6 +32014,9 @@ var LINKS_QUERY = `
 function isNotFound(error2) {
   return error2?.status === 404;
 }
+function isGone(error2) {
+  return isNotFound(error2) || error2?.status === 410;
+}
 function labelNames(labels) {
   return labels.map((label) => typeof label === "string" ? label : label.name ?? "");
 }
@@ -32045,8 +32048,13 @@ function createGitHubApi(token, owner, repo) {
       };
     },
     async issue(number) {
-      const { data } = await octokit.rest.issues.get({ ...base, issue_number: number });
-      return { labels: labelNames(data.labels), isPullRequest: Boolean(data.pull_request) };
+      try {
+        const { data } = await octokit.rest.issues.get({ ...base, issue_number: number });
+        return { labels: labelNames(data.labels), isPullRequest: Boolean(data.pull_request) };
+      } catch (error2) {
+        if (isGone(error2)) return void 0;
+        throw error2;
+      }
     },
     async addLabels(number, labels) {
       await octokit.rest.issues.addLabels({ ...base, issue_number: number, labels });
@@ -32320,7 +32328,7 @@ async function findAdmission(api, config) {
     };
   }
   const details = await api.issue(issue2);
-  if (details.isPullRequest || !details.labels.includes(config.label)) {
+  if (!details || details.isPullRequest || !details.labels.includes(config.label)) {
     return { issue: issue2, reason: `#${issue2} is not an issue labeled '${config.label}'.` };
   }
   return { issue: issue2 };
