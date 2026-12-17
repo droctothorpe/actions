@@ -7,6 +7,24 @@ Shared GitHub Actions for Kubeflow subprojects.
 | [`pr-admission/gate`](pr-admission/README.md#gate)           | Closes pull requests from non-exempt authors unless they close an issue labeled `ready`. |
 | [`pr-admission/ready`](pr-admission/README.md#ready-command) | Labels an issue `ready` when an approver comments `/ready`.                              |
 
+### Who the PR admission gate exempts
+
+The gate checks a pull request's author. Exempt authors skip the
+linked-issue requirement entirely:
+
+- Logins listed in the `exempt-users` input, such as `dependabot[bot]`.
+- Authors who pass the `exempt-authors-from` check:
+  - `kubeflow-acl` (default): admins and members of the Kubeflow organization,
+    read from
+    [`kubeflow/internal-acls`](https://github.com/kubeflow/internal-acls/blob/master/github-orgs/kubeflow/org.yaml)
+    on every run. Kubeflow repositories need no configuration.
+  - `repo-permission`: authors with the write, maintain or admin role on the
+    repository. Use this outside the Kubeflow organization.
+  - `none`: nobody except `exempt-users`.
+
+`OWNERS` files do not exempt authors from the gate. They decide who may run
+`/ready`. See [Who is exempt](pr-admission/README.md#who-is-exempt) for details.
+
 ## Using an action
 
 Reference an action by its directory and pin it to a full commit SHA, with the
