@@ -5,7 +5,7 @@ import * as core from '@actions/core';
 import { context } from '@actions/github';
 import { createGitHubApi } from '../../lib/github.js';
 import { choiceInput, listInput } from '../../lib/inputs.js';
-import { EXEMPT_SOURCES, runGate } from './gate.js';
+import { EXEMPT_SOURCES, gateOutputs, runGate } from './gate.js';
 
 async function main(): Promise<void> {
   const pr = context.payload.pull_request;
@@ -40,11 +40,10 @@ async function main(): Promise<void> {
     core,
   );
 
-  core.setOutput('result', result.status === 'approval-failed' ? 'admitted' : result.status);
-  core.setOutput('issue', 'issue' in result && result.issue !== undefined ? result.issue : '');
-  if (result.status === 'closed' || result.status === 'approval-failed') {
-    core.setFailed(result.reason);
-  }
+  const outputs = gateOutputs(result);
+  core.setOutput('result', outputs.result);
+  core.setOutput('issue', outputs.issue);
+  if (outputs.failure) core.setFailed(outputs.failure);
 }
 
 main().catch((error: unknown) => {

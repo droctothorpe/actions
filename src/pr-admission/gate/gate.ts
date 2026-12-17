@@ -153,3 +153,21 @@ export async function runGate(
     ? approve(api, config, issue, log, timing)
     : { status: 'admitted', issue };
 }
+
+/** The step's outputs, and the failure message for results that fail the step. */
+export function gateOutputs(result: GateResult): {
+  result: string;
+  issue: string;
+  failure?: string;
+} {
+  const issue = 'issue' in result && result.issue !== undefined ? String(result.issue) : '';
+  switch (result.status) {
+    case 'closed':
+      return { result: 'closed', issue, failure: result.reason };
+    case 'approval-failed':
+      // The pull request was admitted; only approving its runs failed.
+      return { result: 'admitted', issue, failure: result.reason };
+    default:
+      return { result: result.status, issue };
+  }
+}

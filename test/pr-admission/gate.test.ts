@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { PullRequestHead, WorkflowRun } from '../../src/lib/github.js';
-import { runGate, type GateConfig } from '../../src/pr-admission/gate/gate.js';
+import { gateOutputs, runGate, type GateConfig } from '../../src/pr-admission/gate/gate.js';
 import { fakeGitHub, recordingLogger, type FakeState } from '../fake-github.js';
 
 const ACL_FILE = 'kubeflow/internal-acls:github-orgs/kubeflow/org.yaml';
@@ -207,6 +207,15 @@ describe('approving pending runs', () => {
   describe('after a push', () => {
     const pushed = { ...approving, eventAction: 'synchronize' };
 
+    it('does nothing for exempt authors', async () => {
+      const { result, calls } = await gate(
+        { ...pushed, pr: { ...HEAD, author: 'member' } },
+        { ...admitted, runBatches: [[run(1)]] },
+      );
+      expect(result).toEqual({ status: 'exempt' });
+      expect(calls).toEqual([]);
+    });
+
     it('approves runs of an admitted pull request without changing labels', async () => {
       const { result, calls } = await gate(
         { ...pushed, removeLabels: ['needs-ok-to-test'] },
@@ -263,6 +272,31 @@ describe('approving pending runs', () => {
     ]);
   });
 
+  it.each([
+    ['from another repository', { headRepoId: 99 }],
+    ['for another branch', { headBranch: 'other' }],
+    ['for another event', { event: 'push' }],
+  ])('ignores runs %s', async (_case, overrides) => {
+    const { result, calls } = await gate(approving, {
+      ...admitted,
+      runBatches: [[run(1, overrides)]],
+    });
+    expect(result.status).toBe('admitted');
+    expect(calls.some(([method]) => method === 'approveRun')).toBe(false);
+  });
+
+  it.each([
+    ['the pull request was closed', { pull: { ...pull, state: 'closed' } }],
+    ['a removal label is back', { pull: { ...pull, labels: ['ok-to-test', 'needs-ok-to-test'] } }],
+  ])('skips approval when %s', async (_case, state) => {
+    const { result, calls } = await gate(
+      { ...approving, removeLabels: ['needs-ok-to-test'] },
+      { ...admitted, ...state, runBatches: [[run(1)]] },
+    );
+    expect(result.status).toBe('admitted');
+    expect(calls.some(([method]) => method === 'approveRun')).toBe(false);
+  });
+
   it('skips approval when the head moved', async () => {
     const { result, calls } = await gate(approving, {
       ...admitted,
@@ -288,5 +322,23 @@ describe('approving pending runs', () => {
       status: 'approval-failed',
       reason: expect.stringMatching(/1$/),
     });
+  });
+});
+
+describe('gateOutputs', () => {
+  it.each([
+    [{ status: 'skipped' } as const, { result: 'skipped', issue: '' }],
+    [{ status: 'exempt' } as const, { result: 'exempt', issue: '' }],
+    [{ status: 'admitted', issue: 9 } as const, { result: 'admitted', issue: '9' }],
+    [
+      { status: 'closed', reason: 'no issue' } as const,
+      { result: 'closed', issue: '', failure: 'no issue' },
+    ],
+    [
+      { status: 'approval-failed', issue: 9, reason: 'runs pending' } as const,
+      { result: 'admitted', issue: '9', failure: 'runs pending' },
+    ],
+  ])('maps %j', (result, outputs) => {
+    expect(gateOutputs(result)).toEqual(outputs);
   });
 });
