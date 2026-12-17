@@ -107,7 +107,7 @@ jobs:
       issues: read
       pull-requests: write
     steps:
-      - uses: droctothorpe/actions/pr-admission/gate@<commit-sha> # v0.1.0
+      - uses: droctothorpe/actions/pr-admission/gate@<commit-sha>
         with:
           exempt-users: dependabot[bot]
           closure-message: |
@@ -195,8 +195,10 @@ no pending runs are approved.
   polls for about a minute. Before each round, it checks that the head is
   unchanged, that every `admit-labels` label is still present and every
   `remove-labels` label is still absent, and that the head belongs to exactly
-  one open pull request. To stop approving runs for a pull request, remove one
-  of its `admit-labels` or remove the issue's ready label.
+  one open pull request. Approval continues on every push while the pull
+  request links any issue labeled ready, and the author can edit the
+  description to link a different one. Removing an `admit-labels` label stops
+  approval only until the next `reopened` event adds it back.
 
 ## Ready command
 
@@ -212,7 +214,7 @@ permissions: {}
 
 jobs:
   ready:
-    # Skip the job for unrelated comments.
+    # Skip the job for unrelated comments. Match your `command` input if you set one.
     if: ${{ !github.event.issue.pull_request && contains(github.event.comment.body, '/ready') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -224,7 +226,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: droctothorpe/actions/pr-admission/ready@<commit-sha> # v0.1.0
+      - uses: droctothorpe/actions/pr-admission/ready@<commit-sha>
 ```
 
 ### Inputs

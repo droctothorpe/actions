@@ -33,6 +33,6 @@ jobs:
         run: |
           if [[ -n "$(git status --porcelain)" ]]; then
             git status --porcelain
-            echo "::error::Bundled dist/ output is stale. Run 'npm run build' and commit the result."
+            echo "::error::Bundled dist/ output is stale. Run 'npm ci && npm run build' and commit the result. For Dependabot pull requests, see Development in the README."
             exit 1
           fi

@@ -1,12 +1,14 @@
 version: 2
 updates:
+  # npm updates change the bundles, which must be rebuilt by hand (see the
+  # README), so batch them into one pull request a month.
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       npm:
-        update-types: [minor, patch]
+        patterns: ['*']
   - package-ecosystem: github-actions
     directory: /
     schedule:

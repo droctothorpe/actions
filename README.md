@@ -27,11 +27,11 @@ linked-issue requirement entirely:
 
 ## Using an action
 
-Reference an action by its directory and pin it to a full commit SHA, with the
-release tag in a comment so Dependabot can update it:
+Reference an action by its directory and pin it to a full commit SHA from
+`main`:
 
 ```yaml
-- uses: droctothorpe/actions/pr-admission/gate@<commit-sha> # v0.1.0
+- uses: droctothorpe/actions/pr-admission/gate@<commit-sha>
 ```
 
 Do not reference a branch or a mutable tag. These actions run with your
@@ -43,9 +43,9 @@ For example, `pr-admission/gate` needs an Actions policy that allows
 
 ## Versioning
 
-All actions share one version. A release tag such as `v1.2.0` covers every
-action in the repository, so a release changes the pinned SHA for all of them
-even when only one action changed.
+There are no release tags yet. Callers pin a commit on `main`, and every
+commit covers every action, so moving the pin for one action moves it for all
+of them.
 
 Actions keep their inputs and outputs backward compatible. When an action
 needs an incompatible change, add a new action next to it (for example,
@@ -63,10 +63,26 @@ npm run all   # format check, typecheck, tests, build
 Each action is a directory containing `action.yml` and a bundled
 `dist/index.js`. Its source lives in `src/<action>/index.ts`; shared code lives
 in `src/lib/`. `npm run build` bundles every `src/**/index.ts` outside
-`src/lib/` into the matching `<action>/dist/index.js`.
+`src/lib/` into the matching `<action>/dist/index.js`. The build fails if an
+entry point has no Node `action.yml` or a Node `action.yml` has no entry point,
+and it deletes old bundles first.
 
 Commit the rebuilt `dist/` with every source change. CI fails when the
 committed bundles do not match the source.
+
+Dependabot's npm updates change the bundles too, so their CI fails until
+someone rebuilds them. Dependabot groups npm updates into one pull request a
+month. To finish one, check it out, rebuild and push a signed-off commit:
+
+```sh
+gh pr checkout <number>
+npm ci && npm run build
+git commit -s -am "build: rebuild dist" && git push
+```
+
+CI does not rebuild the bundles itself. That would run newly downloaded
+dependency code with a token that can push, and pushes made with the workflow
+token do not start CI again.
 
 All GitHub API calls go through the `GitHubApi` interface in
 `src/lib/github.ts`. Tests substitute the in-memory fake in
