@@ -20,6 +20,7 @@ for (const entry of entries) {
     banner: {
       js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
     },
+    minify: true,
     legalComments: 'none',
     logLevel: 'warning',
   });

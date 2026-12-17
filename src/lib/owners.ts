@@ -24,8 +24,9 @@ export function parseAliases(text: string | undefined): Map<string, string[]> {
 }
 
 /**
- * Returns the approvers in one OWNERS file, including approvers under
- * `filters`, with aliases expanded. Reviewer-only files return nothing.
+ * Returns the top-level approvers in one OWNERS file, with aliases expanded.
+ * Reviewer-only files return nothing. Prow `filters` are not supported, so
+ * approvers listed only under them are not approvers here.
  */
 export function parseOwnersApprovers(
   text: string,
@@ -36,29 +37,19 @@ export function parseOwnersApprovers(
   if (!isRecord(document)) {
     throw new Error(`Expected a mapping in ${path}.`);
   }
-  const sections: Record<string, unknown>[] = [document];
-  if (document.filters !== undefined) {
-    if (!isRecord(document.filters) || !Object.values(document.filters).every(isRecord)) {
-      throw new Error(`Expected filters to map patterns to owners in ${path}.`);
-    }
-    sections.push(...(Object.values(document.filters) as Record<string, unknown>[]));
+  const entries = document.approvers ?? [];
+  if (!Array.isArray(entries)) {
+    throw new Error(`Expected a list of GitHub usernames for approvers in ${path}.`);
   }
-
   const approvers: string[] = [];
-  for (const section of sections) {
-    const entries = section.approvers ?? [];
-    if (!Array.isArray(entries)) {
+  for (const entry of entries) {
+    const alias = typeof entry === 'string' ? aliases.get(entry.toLowerCase()) : undefined;
+    if (alias) {
+      approvers.push(...alias);
+    } else if (typeof entry === 'string' && LOGIN_PATTERN.test(entry)) {
+      approvers.push(entry.toLowerCase());
+    } else {
       throw new Error(`Expected a list of GitHub usernames for approvers in ${path}.`);
-    }
-    for (const entry of entries) {
-      const alias = typeof entry === 'string' ? aliases.get(entry.toLowerCase()) : undefined;
-      if (alias) {
-        approvers.push(...alias);
-      } else if (typeof entry === 'string' && LOGIN_PATTERN.test(entry)) {
-        approvers.push(entry.toLowerCase());
-      } else {
-        throw new Error(`Expected a list of GitHub usernames for approvers in ${path}.`);
-      }
     }
   }
   return approvers;

@@ -5,7 +5,6 @@ import * as core from '@actions/core';
 import { context } from '@actions/github';
 import { createGitHubApi } from '../../lib/github.js';
 import { choiceInput } from '../../lib/inputs.js';
-import { actionsLogger } from '../../lib/logger.js';
 import { APPROVER_SOURCES, runReady } from './ready.js';
 
 async function main(): Promise<void> {
@@ -30,7 +29,7 @@ async function main(): Promise<void> {
       commentBody: (comment.body as string | undefined) ?? '',
       commenter: comment.user.login as string,
     },
-    actionsLogger,
+    core,
   );
   core.setOutput('result', result);
 }

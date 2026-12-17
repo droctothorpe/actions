@@ -5,7 +5,6 @@ import * as core from '@actions/core';
 import { context } from '@actions/github';
 import { createGitHubApi } from '../../lib/github.js';
 import { choiceInput, listInput } from '../../lib/inputs.js';
-import { actionsLogger } from '../../lib/logger.js';
 import { EXEMPT_SOURCES, runGate } from './gate.js';
 
 async function main(): Promise<void> {
@@ -38,7 +37,7 @@ async function main(): Promise<void> {
       removeLabels: listInput('remove-labels'),
       approvePendingRuns: core.getBooleanInput('approve-pending-runs'),
     },
-    actionsLogger,
+    core,
   );
 
   core.setOutput('result', result.status === 'approval-failed' ? 'admitted' : result.status);

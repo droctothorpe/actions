@@ -229,12 +229,12 @@ jobs:
 
 ### Inputs
 
-| Input            | Default        | Description                                                                                                                                                                                                                               |
-| ---------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `approvers-from` | `owners`       | `owners` accepts `approvers` from every `OWNERS` file on the default branch, including entries under `filters` and aliases from the root `OWNERS_ALIASES`. `repo-permission` accepts triage, write, maintain and admin on the repository. |
-| `command`        | `/ready`       | Command that must appear alone on a line.                                                                                                                                                                                                 |
-| `label`          | `ready`        | Label applied to the issue.                                                                                                                                                                                                               |
-| `github-token`   | `github.token` | Token used for API calls.                                                                                                                                                                                                                 |
+| Input            | Default        | Description                                                                                                                                                                                                                                                                          |
+| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `approvers-from` | `owners`       | `owners` accepts top-level `approvers` from every `OWNERS` file on the default branch, expanding aliases from the root `OWNERS_ALIASES`. Approvers listed only under Prow `filters` are not accepted. `repo-permission` accepts triage, write, maintain and admin on the repository. |
+| `command`        | `/ready`       | Command that must appear alone on a line.                                                                                                                                                                                                                                            |
+| `label`          | `ready`        | Label applied to the issue.                                                                                                                                                                                                                                                          |
+| `github-token`   | `github.token` | Token used for API calls.                                                                                                                                                                                                                                                            |
 
 ### Outputs
 

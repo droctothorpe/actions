@@ -19,12 +19,6 @@ describe('parseOwnersApprovers', () => {
     expect(parseOwnersApprovers('', 'OWNERS', none)).toEqual([]);
   });
 
-  it('collects approvers under filters', () => {
-    const text =
-      'filters:\n  ".*":\n    approvers: [alice]\n  "\\\\.go$":\n    approvers: [carol]\n';
-    expect(parseOwnersApprovers(text, 'OWNERS', none)).toEqual(['alice', 'carol']);
-  });
-
   it('expands aliases, including names that are not valid logins', () => {
     const aliases = parseAliases('aliases:\n  core_approvers: [Alice, bob]\n');
     expect(parseOwnersApprovers('approvers: [core_approvers, carol]\n', 'OWNERS', aliases)).toEqual(
@@ -37,7 +31,6 @@ describe('parseOwnersApprovers', () => {
     ['an invalid login', 'approvers: ["not a login"]\n'],
     ['duplicate keys', 'approvers: [alice]\napprovers: [mallory]\n'],
     ['a non-mapping document', '- alice\n'],
-    ['malformed filters', 'filters: [alice]\n'],
   ])('rejects %s', (_case, text) => {
     expect(() => parseOwnersApprovers(text, 'OWNERS', none)).toThrow();
   });
