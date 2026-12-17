@@ -32,7 +32,7 @@ export function parseKubeflowMembers(text: string): Set<string> {
  * they are never reported as non-membership.
  */
 export async function isKubeflowMember(api: GitHubApi, login: string): Promise<boolean> {
-  const text = await api.fileText(ACL_PATH, ACL_REF, ACL_REPOSITORY);
+  const text = await api.fileText(ACL_REPOSITORY, ACL_PATH, ACL_REF);
   if (text === undefined) {
     throw new Error(`Could not find ${ACL_PATH} in kubeflow/internal-acls.`);
   }

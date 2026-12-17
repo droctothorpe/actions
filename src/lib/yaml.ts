@@ -4,7 +4,7 @@
 import { parse } from 'yaml';
 
 /** GitHub login syntax: alphanumerics and single hyphens, at most 39 characters. */
-export const LOGIN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+const LOGIN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 
 /**
  * Parses YAML that grants access, so ambiguous documents are rejected:

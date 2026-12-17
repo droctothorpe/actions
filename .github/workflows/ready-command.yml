@@ -12,9 +12,6 @@ jobs:
     if: ${{ !github.event.issue.pull_request && contains(github.event.comment.body, '/ready') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    concurrency:
-      group: ready-command-${{ github.event.issue.number }}
-      cancel-in-progress: false
     permissions:
       contents: read
       issues: write
@@ -25,3 +22,5 @@ jobs:
           sparse-checkout: pr-admission/ready
 
       - uses: ./pr-admission/ready
+        with:
+          approvers-from: repo-permission

@@ -16,10 +16,11 @@ inputs:
     default: ready
   approvers-from:
     description: >-
-      Who may run the command. owners accepts approvers from every OWNERS file
-      on the default branch, expanding OWNERS_ALIASES; repo-permission accepts
-      triage, write, maintain and admin on this repository.
-    default: owners
+      Who may run the command. kubeflow-acl accepts admins and members listed
+      in github-orgs/kubeflow/org.yaml on the master branch of
+      kubeflow/internal-acls; repo-permission accepts triage, write, maintain
+      and admin on this repository.
+    default: kubeflow-acl
 
 outputs:
   result:

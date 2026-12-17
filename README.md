@@ -23,8 +23,8 @@ linked-issue requirement entirely:
     [Outside the Kubeflow organization](pr-admission/README.md#outside-the-kubeflow-organization).
   - `none`: nobody except `exempt-users`.
 
-`OWNERS` files do not exempt authors from the gate. They decide who may run
-`/ready`. See [Who is exempt](pr-admission/README.md#who-is-exempt) for details.
+The ready command uses the same two sources to decide who may run `/ready`.
+See [Who is exempt](pr-admission/README.md#who-is-exempt) for details.
 
 ## Using an action
 

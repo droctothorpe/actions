@@ -5,28 +5,27 @@ import { describe, expect, it } from 'vitest';
 import { hasCommand, runReady, type ReadyConfig } from '../../src/pr-admission/ready/ready.js';
 import { fakeGitHub, recordingLogger, type FakeState } from '../fake-github.js';
 
-const OWNERS_FILES = {
-  OWNERS: 'approvers: [Root-Approver]\nreviewers: [reviewer]\n',
-  'backend/OWNERS': 'approvers: [backend-approver]\n',
+const ACL_FILE = 'kubeflow/internal-acls:github-orgs/kubeflow/org.yaml';
+const ACL_FILES = {
+  [ACL_FILE]: 'orgs:\n  kubeflow:\n    admins: [Org-Admin]\n    members: [member]\n',
 };
 
 function config(overrides: Partial<ReadyConfig> = {}): ReadyConfig {
   return {
     command: '/ready',
     label: 'ready',
-    approversFrom: 'owners',
-    ref: 'sha',
+    approversFrom: 'kubeflow-acl',
     issueNumber: 7,
     isPullRequest: false,
     commentId: 99,
     commentBody: '/ready',
-    commenter: 'root-approver',
+    commenter: 'org-admin',
     ...overrides,
   };
 }
 
 async function run(overrides: Partial<ReadyConfig> = {}, state: Partial<FakeState> = {}) {
-  const github = fakeGitHub({ files: OWNERS_FILES, ...state });
+  const github = fakeGitHub({ files: ACL_FILES, ...state });
   const { log, lines } = recordingLogger();
   const result = await runReady(github.api, config(overrides), log);
   return { result, calls: github.calls, lines };
@@ -51,8 +50,8 @@ describe('hasCommand', () => {
 });
 
 describe('runReady', () => {
-  it('labels the issue and approves the comment for an OWNERS approver, case-insensitively', async () => {
-    for (const commenter of ['ROOT-APPROVER', 'backend-approver']) {
+  it('labels the issue and approves the comment for a Kubeflow ACL member, case-insensitively', async () => {
+    for (const commenter of ['ORG-ADMIN', 'member']) {
       const { result, calls } = await run({ commenter });
       expect(result).toBe('labeled');
       expect(calls).toEqual([
@@ -62,12 +61,10 @@ describe('runReady', () => {
     }
   });
 
-  it('denies reviewers and other users with a reaction only', async () => {
-    for (const commenter of ['reviewer', 'stranger']) {
-      const { result, calls } = await run({ commenter });
-      expect(result).toBe('denied');
-      expect(calls).toEqual([['reactToComment', 99, '-1']]);
-    }
+  it('denies other users with a reaction only', async () => {
+    const { result, calls } = await run({ commenter: 'stranger' });
+    expect(result).toBe('denied');
+    expect(calls).toEqual([['reactToComment', 99, '-1']]);
   });
 
   it('uses repository roles when configured', async () => {
@@ -91,14 +88,14 @@ describe('runReady', () => {
     expect(lines.join('\n')).not.toContain('pwned');
   });
 
-  it('fails before any write when OWNERS cannot be parsed', async () => {
-    const github = fakeGitHub({ files: { OWNERS: 'approvers: alice\n' } });
+  it('fails before any write when the Kubeflow ACL cannot be parsed', async () => {
+    const github = fakeGitHub({ files: { [ACL_FILE]: 'orgs: [\n' } });
     await expect(runReady(github.api, config(), recordingLogger().log)).rejects.toThrow();
     expect(github.calls).toEqual([]);
   });
 
   it('fails before any write when event IDs are not integers', async () => {
-    const github = fakeGitHub({ files: OWNERS_FILES });
+    const github = fakeGitHub({ files: ACL_FILES });
     await expect(
       runReady(github.api, config({ commentId: Number.NaN }), recordingLogger().log),
     ).rejects.toThrow(/integers/);
@@ -106,7 +103,7 @@ describe('runReady', () => {
   });
 
   it('propagates labeling failures', async () => {
-    const github = fakeGitHub({ files: OWNERS_FILES, failing: { addLabels: new Error('boom') } });
+    const github = fakeGitHub({ files: ACL_FILES, failing: { addLabels: new Error('boom') } });
     await expect(runReady(github.api, config(), recordingLogger().log)).rejects.toThrow('boom');
   });
 });

@@ -10,7 +10,6 @@ const octokit = {
   rest: {
     issues: { get: vi.fn(), removeLabel: vi.fn() },
     repos: { getCollaboratorPermissionLevel: vi.fn(), getContent: vi.fn() },
-    git: { getTree: vi.fn() },
   },
 };
 
@@ -73,33 +72,13 @@ describe('createGitHubApi', () => {
     });
   });
 
-  describe('listFiles', () => {
-    it('returns file paths only', async () => {
-      octokit.rest.git.getTree.mockResolvedValue({
-        data: {
-          truncated: false,
-          tree: [
-            { type: 'blob', path: 'OWNERS' },
-            { type: 'tree', path: 'backend' },
-            { type: 'blob', path: 'backend/OWNERS' },
-          ],
-        },
-      });
-      await expect(api.listFiles('sha')).resolves.toEqual(['OWNERS', 'backend/OWNERS']);
-    });
-
-    it('fails rather than returning a truncated tree', async () => {
-      octokit.rest.git.getTree.mockResolvedValue({ data: { truncated: true, tree: [] } });
-      await expect(api.listFiles('sha')).rejects.toThrow(/too large/);
-    });
-  });
-
   describe('fileText', () => {
     it('returns undefined for a missing file and propagates other errors', async () => {
       octokit.rest.repos.getContent.mockRejectedValueOnce(httpError(404));
-      await expect(api.fileText('OWNERS_ALIASES', 'sha')).resolves.toBeUndefined();
+      const acls = { owner: 'kubeflow', repo: 'internal-acls' };
+      await expect(api.fileText(acls, 'missing.yaml', 'master')).resolves.toBeUndefined();
       octokit.rest.repos.getContent.mockRejectedValueOnce(httpError(500));
-      await expect(api.fileText('OWNERS', 'sha')).rejects.toThrow('HTTP 500');
+      await expect(api.fileText(acls, 'org.yaml', 'master')).rejects.toThrow('HTTP 500');
     });
   });
 });

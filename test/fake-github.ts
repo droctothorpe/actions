@@ -26,7 +26,7 @@ export interface FakeState {
   links: PullRequestLinks;
   issues: Record<number, Issue>;
   roles: Record<string, string>;
-  /** Files by `path` or `owner/repo:path` for other repositories. */
+  /** Files by `owner/repo:path`. */
   files: Record<string, string>;
   pull: PullRequestHead;
   headPulls: PullRequestHead[];
@@ -66,9 +66,7 @@ export function fakeGitHub(state: Partial<FakeState> = {}) {
     closePullRequest: async () => {},
     reactToComment: async () => {},
     roleOf: async (login) => s.roles[login.toLowerCase()] ?? 'none',
-    listFiles: async () => Object.keys(s.files).filter((path) => !path.includes(':')),
-    fileText: async (path, _ref, repository) =>
-      s.files[repository ? `${repository.owner}/${repository.repo}:${path}` : path],
+    fileText: async (repository, path) => s.files[`${repository.owner}/${repository.repo}:${path}`],
     pullRequest: async () => s.pull,
     openPullRequestsForHead: async () => s.headPulls,
     runsAwaitingApproval: async () =>

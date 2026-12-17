@@ -161,10 +161,6 @@ immediately. The ACL location is fixed in the action. The job needs
 Kubeflow organization members and nobody else. See
 [Outside the Kubeflow organization](#outside-the-kubeflow-organization).
 
-`OWNERS` files are not consulted. An `OWNERS` approver who fails the
-`exempt-authors-from` check is gated like any other author, though they can
-label their own issue with the ready command.
-
 Exempt pull requests skip the rest of the gate: no `admit-labels` are added and
 no pending runs are approved.
 
@@ -219,12 +215,8 @@ jobs:
     if: ${{ !github.event.issue.pull_request && contains(github.event.comment.body, '/ready') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Answer every command, one at a time per issue.
-    concurrency:
-      group: ready-command-${{ github.event.issue.number }}
-      cancel-in-progress: false
     permissions:
-      contents: read
+      contents: read # Read kubeflow/internal-acls for approvers-from: kubeflow-acl.
       issues: write
     steps:
       - uses: droctothorpe/actions/pr-admission/ready@<commit-sha>
@@ -232,12 +224,12 @@ jobs:
 
 ### Inputs
 
-| Input            | Default        | Description                                                                                                                                                                                                                                                                          |
-| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `approvers-from` | `owners`       | `owners` accepts top-level `approvers` from every `OWNERS` file on the default branch, expanding aliases from the root `OWNERS_ALIASES`. Approvers listed only under Prow `filters` are not accepted. `repo-permission` accepts triage, write, maintain and admin on the repository. |
-| `command`        | `/ready`       | Command that must appear alone on a line.                                                                                                                                                                                                                                            |
-| `label`          | `ready`        | Label applied to the issue.                                                                                                                                                                                                                                                          |
-| `github-token`   | `github.token` | Token used for API calls.                                                                                                                                                                                                                                                            |
+| Input            | Default        | Description                                                                                                                                                                                                                                                                                                   |
+| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approvers-from` | `kubeflow-acl` | `kubeflow-acl` accepts admins and members listed in [`github-orgs/kubeflow/org.yaml`](https://github.com/kubeflow/internal-acls/blob/master/github-orgs/kubeflow/org.yaml) on the `master` branch of `kubeflow/internal-acls`. `repo-permission` accepts triage, write, maintain and admin on the repository. |
+| `command`        | `/ready`       | Command that must appear alone on a line.                                                                                                                                                                                                                                                                     |
+| `label`          | `ready`        | Label applied to the issue.                                                                                                                                                                                                                                                                                   |
+| `github-token`   | `github.token` | Token used for API calls.                                                                                                                                                                                                                                                                                     |
 
 ### Outputs
 
@@ -252,16 +244,15 @@ jobs:
 - An approver's command adds the label and a 👍 reaction. Anyone else gets a 👎
   reaction and no reply, so unauthorized users cannot make the bot post
   comments.
-- `OWNERS` files are read through the API at the commit the workflow runs on,
-  which for `issue_comment` is the default branch. Malformed `OWNERS` files fail
-  the workflow instead of denying the commenter.
+- Approvers are read from GitHub on every command. If the lookup fails or the
+  ACL is malformed, the workflow fails instead of denying the commenter.
 
 ## Outside the Kubeflow organization
 
-The defaults assume a Kubeflow repository: the gate exempts members listed in
-`kubeflow/internal-acls`, and the ready command accepts approvers from `OWNERS`
-files. In any other repository, base both on the people who maintain it,
-using their role on the repository:
+The defaults assume a Kubeflow repository: the gate exempts, and the ready
+command accepts, members listed in `kubeflow/internal-acls`. In any other
+repository, base both on the people who maintain it, using their role on the
+repository:
 
 | Action               | Setting                                | Who counts                                            |
 | -------------------- | -------------------------------------- | ----------------------------------------------------- |
@@ -277,9 +268,6 @@ Collaborators and teams** apply immediately. A role can come from a direct
 invitation, a team, or the organization's base permission. If your
 organization's base permission is write, every organization member is exempt
 from the gate.
-
-If your repository already uses Prow-style `OWNERS` files, you can keep the
-default `approvers-from: owners` for the ready command.
 
 The gate still needs the
 [`pull_request_target` policy](#prerequisite-allow-pull_request_target-for-the-gate).
@@ -326,9 +314,6 @@ jobs:
     if: ${{ !github.event.issue.pull_request && contains(github.event.comment.body, '/ready') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    concurrency:
-      group: ready-command-${{ github.event.issue.number }}
-      cancel-in-progress: false
     permissions:
       issues: write
     steps:
@@ -338,7 +323,7 @@ jobs:
 ```
 
 Neither job needs `contents: read` here: that permission is only for reading
-`kubeflow/internal-acls` and `OWNERS` files.
+`kubeflow/internal-acls`.
 
 ## Security
 

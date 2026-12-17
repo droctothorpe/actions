@@ -55,13 +55,11 @@ export interface GitHubApi {
   reactToComment(commentId: number, reaction: Reaction): Promise<void>;
   /** Repository role name such as `admin`, `write` or `read`, or `none`. */
   roleOf(login: string): Promise<string>;
-  /** Paths of every file in the repository tree at ref. */
-  listFiles(ref: string): Promise<string[]>;
   /** File contents at ref, or undefined when the file does not exist. */
   fileText(
+    repository: { owner: string; repo: string },
     path: string,
     ref: string,
-    repository?: { owner: string; repo: string },
   ): Promise<string | undefined>;
   pullRequest(number: number): Promise<PullRequestHead>;
   openPullRequestsForHead(owner: string, branch: string): Promise<PullRequestHead[]>;
@@ -194,22 +192,7 @@ export function createGitHubApi(token: string, owner: string, repo: string): Git
       }
     },
 
-    async listFiles(ref) {
-      const { data } = await octokit.rest.git.getTree({
-        ...base,
-        tree_sha: ref,
-        recursive: 'true',
-      });
-      // A truncated tree would silently drop files such as nested OWNERS.
-      if (data.truncated) {
-        throw new Error(`The repository tree at ${ref} is too large to list completely.`);
-      }
-      return data.tree
-        .filter((entry) => entry.type === 'blob' && entry.path)
-        .map((entry) => entry.path!);
-    },
-
-    async fileText(path, ref, repository = base) {
+    async fileText(repository, path, ref) {
       try {
         const { data } = await octokit.rest.repos.getContent({
           ...repository,

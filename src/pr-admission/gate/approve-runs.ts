@@ -61,7 +61,7 @@ export async function approvePendingRuns(
   head: AdmittedHead,
   policy: ApprovalPolicy,
   log: Logger,
-  timing: ApprovalTiming = DEFAULT_TIMING,
+  timing: ApprovalTiming,
 ): Promise<ApprovalResult> {
   const approved = new Set<number>();
 

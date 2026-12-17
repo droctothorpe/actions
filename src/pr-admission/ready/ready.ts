@@ -3,9 +3,9 @@
 
 import type { GitHubApi } from '../../lib/github.js';
 import type { Logger } from '../../lib/logger.js';
-import { loadOwnersApprovers } from '../../lib/owners.js';
+import { isKubeflowMember } from '../../lib/kubeflow-acl.js';
 
-export const APPROVER_SOURCES = ['owners', 'repo-permission'] as const;
+export const APPROVER_SOURCES = ['kubeflow-acl', 'repo-permission'] as const;
 export type ApproverSource = (typeof APPROVER_SOURCES)[number];
 
 // Triage is the lowest role that can label issues through the GitHub UI.
@@ -15,8 +15,6 @@ export interface ReadyConfig {
   command: string;
   label: string;
   approversFrom: ApproverSource;
-  /** Commit to read OWNERS files from: the default branch the workflow runs on. */
-  ref: string;
   issueNumber: number;
   isPullRequest: boolean;
   commentId: number;
@@ -26,23 +24,19 @@ export interface ReadyConfig {
 
 export type ReadyResult = 'ignored' | 'denied' | 'labeled';
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 /**
  * Returns whether the command appears alone on a line, so prose such as
  * "is this /ready?" does not admit an issue.
  */
 export function hasCommand(body: string, command: string): boolean {
-  return new RegExp(`^[ \\t]*${escapeRegExp(command)}[ \\t\\r]*$`, 'm').test(body);
+  return body.split(/\r\n|\r|\n/).some((line) => line.replace(/^[ \t]+|[ \t]+$/g, '') === command);
 }
 
 async function isApprover(api: GitHubApi, config: ReadyConfig): Promise<boolean> {
   const commenter = config.commenter.toLowerCase();
   switch (config.approversFrom) {
-    case 'owners':
-      return (await loadOwnersApprovers(api, config.ref)).has(commenter);
+    case 'kubeflow-acl':
+      return isKubeflowMember(api, commenter);
     case 'repo-permission':
       return APPROVER_ROLES.has(await api.roleOf(commenter));
   }

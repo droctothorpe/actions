@@ -21,8 +21,6 @@ async function main(): Promise<void> {
       command: core.getInput('command', { required: true }).trim(),
       label: core.getInput('label', { required: true }),
       approversFrom: choiceInput('approvers-from', APPROVER_SOURCES),
-      // issue_comment workflows run on the default branch's latest commit.
-      ref: context.sha,
       issueNumber: issue.number,
       isPullRequest: Boolean(issue.pull_request),
       commentId: comment.id as number,
