@@ -49,7 +49,7 @@ const CLOSED = [
 ];
 
 describe('events', () => {
-  it.each(['synchronize', 'edited', 'ready_for_review', ''])(
+  it.each(['labeled', 'synchronize', 'edited', 'ready_for_review', ''])(
     'skips %j events without any API call, so existing pull requests stay open',
     async (eventAction) => {
       const github = fakeGitHub();
@@ -64,7 +64,7 @@ describe('events', () => {
     },
   );
 
-  it.each(['opened', 'reopened', 'labeled'])('gates %j events', async (eventAction) => {
+  it.each(['opened', 'reopened'])('gates %j events', async (eventAction) => {
     expect((await gate({ eventAction })).result.status).toBe('closed');
   });
 });
@@ -179,6 +179,49 @@ describe('approving pending runs', () => {
     headPulls: [pull],
   };
   const approving = { approvePendingRuns: true, admitLabels: ['ok-to-test'] };
+
+  describe('after a push', () => {
+    const pushed = { ...approving, eventAction: 'synchronize' };
+
+    it('approves runs of an admitted pull request without changing labels', async () => {
+      const { result, calls } = await gate(
+        { ...pushed, removeLabels: ['needs-ok-to-test'] },
+        { ...admitted, runBatches: [[run(1)], []] },
+      );
+      expect(result).toEqual({ status: 'admitted', issue: 9 });
+      expect(calls).toEqual([['approveRun', 1]]);
+    });
+
+    it('leaves a pull request without a linked issue open and its runs pending', async () => {
+      const { result, calls } = await gate(pushed, {
+        pull,
+        headPulls: [pull],
+        runBatches: [[run(1)]],
+      });
+      expect(result).toEqual({ status: 'skipped' });
+      expect(calls).toEqual([]);
+    });
+
+    it('leaves a pull request whose issue is not ready open and its runs pending', async () => {
+      const { result, calls } = await gate(pushed, {
+        ...admitted,
+        issues: { 9: { labels: [], isPullRequest: false } },
+        runBatches: [[run(1)]],
+      });
+      expect(result).toEqual({ status: 'skipped' });
+      expect(calls).toEqual([]);
+    });
+
+    it('skips approval when a maintainer removed an admission label', async () => {
+      const { result, calls } = await gate(pushed, {
+        ...admitted,
+        pull: { ...pull, labels: [] },
+        runBatches: [[run(1)]],
+      });
+      expect(result.status).toBe('admitted');
+      expect(calls).toEqual([]);
+    });
+  });
 
   it('approves runs for this head only, once each', async () => {
     const { result, calls } = await gate(approving, {

@@ -18,11 +18,17 @@ export type ExemptSource = (typeof EXEMPT_SOURCES)[number];
 const EXEMPT_ROLES = new Set(['admin', 'maintain', 'write']);
 
 /**
- * Pull request event actions the gate acts on. Other actions, such as
- * `synchronize`, are skipped so that pushes to pull requests opened before
- * the gate was installed never close them.
+ * Events that admit or close a pull request. Pull requests opened before the
+ * gate was installed are not touched until one of these happens to them.
  */
-export const GATED_ACTIONS: readonly string[] = ['opened', 'reopened', 'labeled'];
+export const ADMISSION_ACTIONS: readonly string[] = ['opened', 'reopened'];
+
+/**
+ * A push to an admitted pull request creates new workflow runs that wait for
+ * approval. On this event the gate only approves them; it never comments,
+ * closes or changes labels.
+ */
+export const APPROVAL_ACTION = 'synchronize';
 
 export interface GateConfig {
   /** `owner/repo` the pull request targets. */
@@ -60,28 +66,58 @@ async function isExempt(api: GitHubApi, config: GateConfig): Promise<boolean> {
   }
 }
 
-async function close(
-  api: GitHubApi,
-  config: GateConfig,
-  reason: string,
-  issue?: number,
-): Promise<GateResult> {
-  await api.comment(config.pr.number, config.closureMessage);
-  await api.closePullRequest(config.pr.number);
-  return { status: 'closed', issue, reason };
+type Admission = { issue: number } | { issue?: number; reason: string };
+
+/** Finds the same-repository issue labeled ready that admits the pull request. */
+async function findAdmission(api: GitHubApi, config: GateConfig): Promise<Admission> {
+  const links = await api.pullRequestLinks(config.pr.number);
+  const issue = admissionIssue(links, config.repository, config.defaultBranch);
+  if (issue === undefined) {
+    return {
+      reason:
+        `No issue reference found for PR #${config.pr.number}. Add a same-repository ` +
+        `closing reference (for example, 'Fixes #123') on its own line in the PR description.`,
+    };
+  }
+  const details = await api.issue(issue);
+  if (details.isPullRequest || !details.labels.includes(config.label)) {
+    return { issue, reason: `#${issue} is not an issue labeled '${config.label}'.` };
+  }
+  return { issue };
 }
 
-/** Admits, exempts or closes one pull request. */
+async function approve(
+  api: GitHubApi,
+  config: GateConfig,
+  issue: number,
+  log: Logger,
+  timing: ApprovalTiming,
+): Promise<GateResult> {
+  const approval = await approvePendingRuns(
+    api,
+    config.pr,
+    { requiredLabels: config.admitLabels, forbiddenLabels: config.removeLabels },
+    log,
+    timing,
+  );
+  return approval.ok
+    ? { status: 'admitted', issue }
+    : { status: 'approval-failed', issue, reason: approval.message };
+}
+
+/**
+ * Admits, exempts or closes a pull request when it is opened or reopened, and
+ * approves pending runs after pushes to an admitted pull request.
+ */
 export async function runGate(
   api: GitHubApi,
   config: GateConfig,
   log: Logger,
   timing: ApprovalTiming = DEFAULT_TIMING,
 ): Promise<GateResult> {
-  if (!GATED_ACTIONS.includes(config.eventAction)) {
-    log.info(
-      `Skipping the '${config.eventAction}' event; the gate runs on ${GATED_ACTIONS.join(', ')}.`,
-    );
+  const approvalOnly = config.eventAction === APPROVAL_ACTION && config.approvePendingRuns;
+  if (!ADMISSION_ACTIONS.includes(config.eventAction) && !approvalOnly) {
+    log.info(`Skipping the '${config.eventAction}' event.`);
     return { status: 'skipped' };
   }
   if (await isExempt(api, config)) {
@@ -89,35 +125,28 @@ export async function runGate(
     return { status: 'exempt' };
   }
 
-  const links = await api.pullRequestLinks(config.pr.number);
-  const issue = admissionIssue(links, config.repository, config.defaultBranch);
-  if (issue === undefined) {
-    return close(
-      api,
-      config,
-      `No issue reference found for PR #${config.pr.number}. Add a same-repository ` +
-        `closing reference (for example, 'Fixes #123') on its own line in the PR description.`,
-    );
+  const admission = await findAdmission(api, config);
+  if (approvalOnly) {
+    if ('reason' in admission) {
+      log.info(
+        `PR #${config.pr.number} is not admitted, so its pending runs need manual approval.`,
+      );
+      return { status: 'skipped' };
+    }
+    return approve(api, config, admission.issue, log, timing);
   }
 
-  const details = await api.issue(issue);
-  if (details.isPullRequest || !details.labels.includes(config.label)) {
-    return close(api, config, `#${issue} is not an issue labeled '${config.label}'.`, issue);
+  if ('reason' in admission) {
+    await api.comment(config.pr.number, config.closureMessage);
+    await api.closePullRequest(config.pr.number);
+    return { status: 'closed', issue: admission.issue, reason: admission.reason };
   }
 
+  const { issue } = admission;
   log.notice(`Issue #${issue} has the '${config.label}' label; admitting PR #${config.pr.number}.`);
   if (config.admitLabels.length > 0) await api.addLabels(config.pr.number, config.admitLabels);
   for (const label of config.removeLabels) await api.removeLabel(config.pr.number, label);
-
-  if (config.approvePendingRuns) {
-    const approval = await approvePendingRuns(
-      api,
-      config.pr,
-      { requiredLabels: config.admitLabels, forbiddenLabels: config.removeLabels },
-      log,
-      timing,
-    );
-    if (!approval.ok) return { status: 'approval-failed', issue, reason: approval.message };
-  }
-  return { status: 'admitted', issue };
+  return config.approvePendingRuns
+    ? approve(api, config, issue, log, timing)
+    : { status: 'admitted', issue };
 }

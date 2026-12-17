@@ -32297,7 +32297,8 @@ function admissionIssue(pr, repository, defaultBranch) {
 // src/pr-admission/gate/gate.ts
 var EXEMPT_SOURCES = ["kubeflow-acl", "repo-permission", "none"];
 var EXEMPT_ROLES = /* @__PURE__ */ new Set(["admin", "maintain", "write"]);
-var GATED_ACTIONS = ["opened", "reopened", "labeled"];
+var ADMISSION_ACTIONS = ["opened", "reopened"];
+var APPROVAL_ACTION = "synchronize";
 async function isExempt(api, config) {
   const author = config.pr.author.toLowerCase();
   if (config.exemptUsers.some((user) => user.toLowerCase() === author)) return true;
@@ -32310,49 +32311,60 @@ async function isExempt(api, config) {
       return false;
   }
 }
-async function close(api, config, reason, issue2) {
-  await api.comment(config.pr.number, config.closureMessage);
-  await api.closePullRequest(config.pr.number);
-  return { status: "closed", issue: issue2, reason };
+async function findAdmission(api, config) {
+  const links = await api.pullRequestLinks(config.pr.number);
+  const issue2 = admissionIssue(links, config.repository, config.defaultBranch);
+  if (issue2 === void 0) {
+    return {
+      reason: `No issue reference found for PR #${config.pr.number}. Add a same-repository closing reference (for example, 'Fixes #123') on its own line in the PR description.`
+    };
+  }
+  const details = await api.issue(issue2);
+  if (details.isPullRequest || !details.labels.includes(config.label)) {
+    return { issue: issue2, reason: `#${issue2} is not an issue labeled '${config.label}'.` };
+  }
+  return { issue: issue2 };
+}
+async function approve(api, config, issue2, log, timing) {
+  const approval = await approvePendingRuns(
+    api,
+    config.pr,
+    { requiredLabels: config.admitLabels, forbiddenLabels: config.removeLabels },
+    log,
+    timing
+  );
+  return approval.ok ? { status: "admitted", issue: issue2 } : { status: "approval-failed", issue: issue2, reason: approval.message };
 }
 async function runGate(api, config, log, timing = DEFAULT_TIMING) {
-  if (!GATED_ACTIONS.includes(config.eventAction)) {
-    log.info(
-      `Skipping the '${config.eventAction}' event; the gate runs on ${GATED_ACTIONS.join(", ")}.`
-    );
+  const approvalOnly = config.eventAction === APPROVAL_ACTION && config.approvePendingRuns;
+  if (!ADMISSION_ACTIONS.includes(config.eventAction) && !approvalOnly) {
+    log.info(`Skipping the '${config.eventAction}' event.`);
     return { status: "skipped" };
   }
   if (await isExempt(api, config)) {
     log.info(`${config.pr.author} is exempt from issue admission.`);
     return { status: "exempt" };
   }
-  const links = await api.pullRequestLinks(config.pr.number);
-  const issue2 = admissionIssue(links, config.repository, config.defaultBranch);
-  if (issue2 === void 0) {
-    return close(
-      api,
-      config,
-      `No issue reference found for PR #${config.pr.number}. Add a same-repository closing reference (for example, 'Fixes #123') on its own line in the PR description.`
-    );
+  const admission = await findAdmission(api, config);
+  if (approvalOnly) {
+    if ("reason" in admission) {
+      log.info(
+        `PR #${config.pr.number} is not admitted, so its pending runs need manual approval.`
+      );
+      return { status: "skipped" };
+    }
+    return approve(api, config, admission.issue, log, timing);
   }
-  const details = await api.issue(issue2);
-  if (details.isPullRequest || !details.labels.includes(config.label)) {
-    return close(api, config, `#${issue2} is not an issue labeled '${config.label}'.`, issue2);
+  if ("reason" in admission) {
+    await api.comment(config.pr.number, config.closureMessage);
+    await api.closePullRequest(config.pr.number);
+    return { status: "closed", issue: admission.issue, reason: admission.reason };
   }
+  const { issue: issue2 } = admission;
   log.notice(`Issue #${issue2} has the '${config.label}' label; admitting PR #${config.pr.number}.`);
   if (config.admitLabels.length > 0) await api.addLabels(config.pr.number, config.admitLabels);
   for (const label of config.removeLabels) await api.removeLabel(config.pr.number, label);
-  if (config.approvePendingRuns) {
-    const approval = await approvePendingRuns(
-      api,
-      config.pr,
-      { requiredLabels: config.admitLabels, forbiddenLabels: config.removeLabels },
-      log,
-      timing
-    );
-    if (!approval.ok) return { status: "approval-failed", issue: issue2, reason: approval.message };
-  }
-  return { status: "admitted", issue: issue2 };
+  return config.approvePendingRuns ? approve(api, config, issue2, log, timing) : { status: "admitted", issue: issue2 };
 }
 
 // src/pr-admission/gate/index.ts

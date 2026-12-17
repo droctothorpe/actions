@@ -1,8 +1,9 @@
 name: PR admission gate
 description: >-
   Close pull requests from non-exempt authors unless they link an issue in this
-  repository that maintainers have labeled ready. Acts only on opened, reopened
-  and labeled pull_request_target events.
+  repository that maintainers have labeled ready. Admits or closes pull
+  requests on opened and reopened events. With approve-pending-runs, also
+  approves pending runs after pushes (synchronize) to admitted pull requests.
 author: The Kubeflow Authors
 
 inputs:
@@ -34,7 +35,8 @@ inputs:
   approve-pending-runs:
     description: >-
       Approve this pull request's workflow runs that are waiting for approval
-      after admission. Requires actions write.
+      after admission and after each push to an admitted pull request.
+      Subscribe the workflow to synchronize events and grant actions write.
     default: 'false'
 
 outputs:

@@ -93,7 +93,8 @@ name: PR Admission
 
 on:
   pull_request_target:
-    types: [opened, reopened, labeled]
+    # Add synchronize when using approve-pending-runs.
+    types: [opened, reopened]
 
 permissions: {}
 
@@ -168,11 +169,14 @@ no pending runs are approved.
 
 ### Behavior
 
-- **Events.** The gate acts only on `opened`, `reopened` and `labeled` events
-  and skips every other action, such as `synchronize`, even when the workflow
-  subscribes to it. Installing the gate therefore does not close pull requests
-  that are already open, and pushes to them do not either. An existing pull
-  request is gated the next time it is reopened or someone adds a label to it.
+- **Events.** The gate admits or closes pull requests only on `opened` and
+  `reopened` events. Installing the gate therefore leaves pull requests that are
+  already open alone; an existing pull request is gated only if it is closed and
+  reopened. With `approve-pending-runs`, a `synchronize` event (a push to the
+  pull request) approves pending runs if the pull request still links a ready
+  issue. It never comments, closes or changes labels. The gate skips every
+  other event, such as `labeled` or `edited`, even when the workflow subscribes
+  to it.
 - **Linked issue.** The gate uses the issues GitHub links through closing
   keywords, such as `Fixes #123`, and accepts only issues in the same
   repository. GitHub links closing keywords only for pull requests that target
@@ -185,10 +189,14 @@ no pending runs are approved.
   closing the pull request. It never treats a failed lookup as non-membership.
 - **Pending runs.** A label added with `GITHUB_TOKEN` does not release fork
   workflow runs that wait for approval. With `approve-pending-runs`, the gate
-  polls for about a minute and approves runs for the admitted head. Before each
-  round, it checks that the head is unchanged, that every `admit-labels` label is
-  still present and every `remove-labels` label is still absent, and that the
-  head belongs to exactly one open pull request.
+  approves the pull request's pending runs when it admits the pull request and
+  again after each push, while the pull request still links a ready issue.
+  Subscribe the workflow to `synchronize` and grant `actions: write`. The gate
+  polls for about a minute. Before each round, it checks that the head is
+  unchanged, that every `admit-labels` label is still present and every
+  `remove-labels` label is still absent, and that the head belongs to exactly
+  one open pull request. To stop approving runs for a pull request, remove one
+  of its `admit-labels` or remove the issue's ready label.
 
 ## Ready command
 
