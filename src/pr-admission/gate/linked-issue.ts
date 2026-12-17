@@ -11,28 +11,28 @@ function sameRepository(a: string, b: string): boolean {
 }
 
 /**
- * Returns the same-repository issue a pull request closes, or undefined.
+ * Returns the same-repository issues a pull request closes, in order and
+ * without duplicates.
  *
  * GitHub links closing keywords only for pull requests that target the
- * default branch, so for other branches a closing keyword at the start of a
- * description line is accepted instead.
+ * default branch, so for other branches closing keywords at the start of
+ * description lines are used instead.
  */
-export function admissionIssue(
+export function linkedIssues(
   pr: PullRequestLinks,
   repository: string,
   defaultBranch: string,
-): number | undefined {
-  const linked = pr.closingIssues.find((issue) =>
-    sameRepository(`${issue.owner}/${issue.repo}`, repository),
-  );
-  if (linked) return linked.number;
-
-  if (pr.baseRefName === defaultBranch) return undefined;
-  for (const line of pr.body.split(/\r?\n|\r/)) {
-    const groups = CLOSING_REFERENCE.exec(line)?.groups;
-    if (groups && (!groups.repository || sameRepository(groups.repository, repository))) {
-      return Number(groups.number);
+): number[] {
+  const numbers = pr.closingIssues
+    .filter((issue) => sameRepository(`${issue.owner}/${issue.repo}`, repository))
+    .map((issue) => issue.number);
+  if (numbers.length === 0 && pr.baseRefName !== defaultBranch) {
+    for (const line of pr.body.split(/\r?\n|\r/)) {
+      const groups = CLOSING_REFERENCE.exec(line)?.groups;
+      if (groups && (!groups.repository || sameRepository(groups.repository, repository))) {
+        numbers.push(Number(groups.number));
+      }
     }
   }
-  return undefined;
+  return [...new Set(numbers)];
 }

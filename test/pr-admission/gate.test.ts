@@ -132,6 +132,24 @@ describe('admission', () => {
     expect(calls).toEqual(CLOSED);
   });
 
+  it('admits a pull request when any of its linked issues is ready', async () => {
+    const state = {
+      links: {
+        baseRefName: 'master',
+        body: '',
+        closingIssues: [
+          { owner: 'kubeflow', repo: 'pipelines', number: 10 },
+          { owner: 'kubeflow', repo: 'pipelines', number: 20 },
+        ],
+      },
+      issues: {
+        10: { labels: ['bug'], isPullRequest: false },
+        20: { labels: ['ready'], isPullRequest: false },
+      },
+    };
+    expect((await gate({}, state)).result).toEqual({ status: 'admitted', issue: 20 });
+  });
+
   it('closes a pull request whose closing reference names a missing issue', async () => {
     const state = { links: { baseRefName: 'release-1', body: 'Fixes #99999', closingIssues: [] } };
     const { result, calls } = await gate({}, state);

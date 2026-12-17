@@ -10,7 +10,7 @@ import {
   type ApprovalTiming,
   DEFAULT_TIMING,
 } from './approve-runs.js';
-import { admissionIssue } from './linked-issue.js';
+import { linkedIssues } from './linked-issue.js';
 
 export const EXEMPT_SOURCES = ['kubeflow-acl', 'repo-permission', 'none'] as const;
 export type ExemptSource = (typeof EXEMPT_SOURCES)[number];
@@ -68,22 +68,25 @@ async function isExempt(api: GitHubApi, config: GateConfig): Promise<boolean> {
 
 type Admission = { issue: number } | { issue?: number; reason: string };
 
-/** Finds the same-repository issue labeled ready that admits the pull request. */
+/** Finds a linked same-repository issue labeled ready that admits the pull request. */
 async function findAdmission(api: GitHubApi, config: GateConfig): Promise<Admission> {
   const links = await api.pullRequestLinks(config.pr.number);
-  const issue = admissionIssue(links, config.repository, config.defaultBranch);
-  if (issue === undefined) {
+  const issues = linkedIssues(links, config.repository, config.defaultBranch);
+  if (issues.length === 0) {
     return {
       reason:
         `No issue reference found for PR #${config.pr.number}. Add a same-repository ` +
         `closing reference (for example, 'Fixes #123') on its own line in the PR description.`,
     };
   }
-  const details = await api.issue(issue);
-  if (!details || details.isPullRequest || !details.labels.includes(config.label)) {
-    return { issue, reason: `#${issue} is not an issue labeled '${config.label}'.` };
+  for (const issue of issues) {
+    const details = await api.issue(issue);
+    if (details && !details.isPullRequest && details.labels.includes(config.label)) {
+      return { issue };
+    }
   }
-  return { issue };
+  const list = issues.map((issue) => `#${issue}`).join(', ');
+  return { issue: issues[0], reason: `No linked issue (${list}) is labeled '${config.label}'.` };
 }
 
 async function approve(
