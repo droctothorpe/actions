@@ -8,6 +8,10 @@ maintainers have agreed to:
 2. The **gate** closes pull requests from non-exempt authors unless they close
    an issue in the same repository that has the `ready` label.
 
+Set up the ready command first and label the issues you want contributors to
+work on. Then add the gate. If the gate runs before any issue is labeled
+`ready`, it closes every new pull request from a non-exempt author.
+
 ## Prerequisite: allow `pull_request_target` for the gate
 
 The gate runs on `pull_request_target`, which gives it a token that can comment

@@ -1,6 +1,8 @@
 # Kubeflow GitHub Actions
 
-Shared GitHub Actions for Kubeflow subprojects.
+Shared GitHub Actions for Kubeflow subprojects. They work in any other
+repository too; see
+[Outside the Kubeflow organization](pr-admission/README.md#outside-the-kubeflow-organization).
 
 | Action                                                       | Purpose                                                                                  |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
@@ -23,8 +25,9 @@ linked-issue requirement entirely:
     [Outside the Kubeflow organization](pr-admission/README.md#outside-the-kubeflow-organization).
   - `none`: nobody except `exempt-users`.
 
-The ready command uses the same two sources to decide who may run `/ready`.
-See [Who is exempt](pr-admission/README.md#who-is-exempt) for details.
+The ready command decides who may run `/ready` from the same sources:
+`kubeflow-acl` (default) or `repo-permission`. See
+[Ready command](pr-admission/README.md#ready-command) for details.
 
 ## Using an action
 
