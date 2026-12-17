@@ -3,12 +3,43 @@
 
 // Kubeflow organization membership as declared in kubeflow/internal-acls.
 
+import { parse } from 'yaml';
 import type { GitHubApi } from './github.js';
-import { isRecord, loginList, parseAccessYaml } from './yaml.js';
 
 const ACL_REPOSITORY = { owner: 'kubeflow', repo: 'internal-acls' };
 const ACL_PATH = 'github-orgs/kubeflow/org.yaml';
 const ACL_REF = 'master';
+
+/** GitHub login syntax: alphanumerics and single hyphens, at most 39 characters. */
+const LOGIN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+
+/**
+ * Parses YAML that grants access, so ambiguous documents are rejected:
+ * duplicate keys and merge keys could let a later entry silently override
+ * an earlier one.
+ */
+function parseAccessYaml(text: string, source: string): unknown {
+  try {
+    return parse(text, { uniqueKeys: true, merge: false, strict: true });
+  } catch (error) {
+    throw new Error(`Invalid YAML in ${source}.`, { cause: error });
+  }
+}
+
+/** Returns lowercase logins, or throws when the value is not a list of logins. */
+function loginList(value: unknown, description: string): string[] {
+  if (
+    !Array.isArray(value) ||
+    !value.every((login) => typeof login === 'string' && LOGIN_PATTERN.test(login))
+  ) {
+    throw new Error(`Expected a list of GitHub usernames for ${description}.`);
+  }
+  return value.map((login: string) => login.toLowerCase());
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 /** Returns lowercase admins and members, throwing on any malformed data. */
 export function parseKubeflowMembers(text: string): Set<string> {

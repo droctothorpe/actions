@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const octokit = {
+  graphql: vi.fn(),
   rest: {
     issues: { get: vi.fn(), removeLabel: vi.fn() },
     repos: { getCollaboratorPermissionLevel: vi.fn(), getContent: vi.fn() },
@@ -23,6 +24,34 @@ describe('createGitHubApi', () => {
   const api = createGitHubApi('token', 'kubeflow', 'pipelines');
 
   beforeEach(() => vi.resetAllMocks());
+
+  describe('pullRequestLinks', () => {
+    it('maps the base branch, body and closing issue references', async () => {
+      octokit.graphql.mockResolvedValue({
+        repository: {
+          pullRequest: {
+            baseRefName: 'master',
+            body: null,
+            closingIssuesReferences: {
+              nodes: [
+                { number: 9, repository: { name: 'pipelines', owner: { login: 'kubeflow' } } },
+              ],
+            },
+          },
+        },
+      });
+      await expect(api.pullRequestLinks(5)).resolves.toEqual({
+        baseRefName: 'master',
+        body: '',
+        closingIssues: [{ owner: 'kubeflow', repo: 'pipelines', number: 9 }],
+      });
+      expect(octokit.graphql).toHaveBeenCalledWith(expect.any(String), {
+        owner: 'kubeflow',
+        repo: 'pipelines',
+        number: 5,
+      });
+    });
+  });
 
   describe('issue', () => {
     it('maps labels and whether the issue is a pull request', async () => {
